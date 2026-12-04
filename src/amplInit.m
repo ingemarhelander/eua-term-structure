@@ -22,8 +22,9 @@ if ~isfile(ampl.exe) || ~(isfile(solver) || isfile([solver '.exe']))
   error('amplInit:path', 'ampl och ipopt måste ligga i "%s".', amplPath);
 end
 
-% Arbetsfiler i en tillfällig mapp
-workDir = fullfile(tempdir, 'eua_ampl');
+% Arbetsfiler i en tillfällig mapp, en per MATLAB-process (så att flera
+% körningar samtidigt inte skriver över varandras filer)
+workDir = fullfile(tempdir, sprintf('eua_ampl_%d', feature('getpid')));
 if ~isfolder(workDir), mkdir(workDir); end
 ampl.dat = fullfile(workDir, 'day.dat');
 ampl.run = fullfile(workDir, 'day.run');

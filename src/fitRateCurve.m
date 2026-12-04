@@ -18,7 +18,7 @@ function [curve, z] = fitRateCurve(ois, par, xi0, ampl)
 %   xi0   startvärde, [] = platt kurva
 %   ampl  struct från amplInit
 % Utdata:
-%   curve  struct med fälten sp, xi
+%   curve  struct med fälten sp, xi, solved (true om IPOPT löste problemet)
 %   z      nO x 1 fel i noterad ränta (decimalform)
 
 nO = numel(ois.K);
@@ -64,7 +64,8 @@ if status ~= 0 || ~isfile(ampl.out)
   error('fitRateCurve:ampl', 'AMPL misslyckades:\n%s', msg);
 end
 out = strsplit(strtrim(fileread(ampl.out)), newline);
-if ~strcmp(strtrim(out{1}), 'solved')
+curve.solved = strcmp(strtrim(out{1}), 'solved');
+if ~curve.solved
   warning('fitRateCurve:solve', 'IPOPT: %s', out{1});
 end
 val = str2double(out(2:end))';

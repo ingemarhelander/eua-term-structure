@@ -33,6 +33,15 @@ s = oisSchedule(datetime(2026, 4, 28), '1M');
 verifyEqual(tc, s.tPay, days(datetime(2026, 5, 29) - datetime(2026, 4, 28))/365, 'AbsTol', 1e-12);
 end
 
+function testTarget2(tc)
+% Onsdag 23 dec 2026: 24 dec är bankdag, 25-27 dec inte -> start måndag 28 dec
+s = oisSchedule(datetime(2026, 12, 23), '1M');
+verifyEqual(tc, s.t0, 5/365, 'AbsTol', 1e-12);
+% Onsdag 1 apr 2026: långfredag 3 apr och annandag påsk 6 apr -> start tisdag 7 apr
+s = oisSchedule(datetime(2026, 4, 1), '1M');
+verifyEqual(tc, s.t0, 6/365, 'AbsTol', 1e-12);
+end
+
 function testWeeks(tc)
 s = oisSchedule(datetime(2026, 12, 4), '1W');
 verifyEqual(tc, s.delta, 7/360, 'AbsTol', 1e-12);
