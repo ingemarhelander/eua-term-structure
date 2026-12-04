@@ -94,6 +94,49 @@ datetick('x', 'yyyy', 'keeplimits'); colorbar; clim([-4 1]);
 ylabel('Löptid [år]'); title('Convenience yield f_q [%]');
 exportgraphics(fig, fullfile(par.resultsDir, 'fig5_fq_heatmap.png'));
 
+%% 6. Splinerna en dag: polynombitar, knutar och anpassning till marknaden
+k = pick(end);
+day = selectDay(data, k, par);
+fig = newFigure(1200, 750);
+for p = 1:2
+  if p == 1, c = curveR{k}; name = 'Räntekurva f_r (knutar vid OIS-förfall)';
+  else,      c = curveQ{k}; name = 'Convenience yield f_q (knutar vid futures förfall)'; end
+  if isempty(c), continue; end
+  subplot(2, 2, p); hold on; box on; grid on;
+  col = [0 0.45 0.74; 0.85 0.33 0.1];
+  for i = 1:c.sp.n                                  % ett polynom per intervall
+    t = linspace(c.sp.knots(i), c.sp.knots(i+1), 50)';
+    plot(t, 100*splineEval(c.sp, c.xi, t), 'Color', col(mod(i, 2) + 1, :), 'LineWidth', 2);
+  end
+  plot(c.sp.knots, 100*splineEval(c.sp, c.xi, c.sp.knots), 'k.', 'MarkerSize', 14);
+  t = linspace(0.01, max(c.sp.knots), 300)';
+  plot(t, 100*(splineIntegral(c.sp, t) * c.xi) ./ t, 'k--');   % medelvärde fram till t
+  xlabel('Löptid [år]'); ylabel('%'); title(name);
+  legend({'polynombitar'}, 'Location', 'best');
+end
+
+if hasOis                                           % OIS: noterad mot modellens swapränta (ekv 15)
+  subplot(2, 2, 3); hold on; box on; grid on;
+  Kmod = zeros(size(day.ois.K));
+  for i = 1:numel(Kmod)
+    s = day.ois.sched(i);
+    D = exp(-splineIntegral(curveR{k}.sp, [s.t0; s.tPay]) * curveR{k}.xi);
+    Kmod(i) = (D(1) - D(end)) / sum(s.delta .* D(2:end));
+  end
+  plot(day.ois.T, 100*day.ois.K, 'o', day.ois.T, 100*Kmod, 'x', 'MarkerSize', 8);
+  xlabel('Löptid [år]'); ylabel('%'); legend('noterad OIS-ränta', 'modell', 'Location', 'best');
+  title(sprintf('OIS: största fel %.2f bp', 1e4*max(abs(day.ois.K - Kmod))));
+end
+
+subplot(2, 2, 4); hold on; box on; grid on;         % futures: implicit yield (ekv 18)
+t = linspace(min(day.fut.T), max(day.fut.T), 300)';
+plot(t, 100*(splineIntegral(curveQ{k}.sp, t) * curveQ{k}.xi - zS(k)) ./ t, 'LineWidth', 1.5);
+plot(day.fut.T, 100*qbar, 'o');                     % qbar från avsnitt 2 (samma dag)
+xlabel('Löptid [år]'); ylabel('%'); legend('modell', 'marknad', 'Location', 'best');
+title('Futures: implicit yield (medel av f_q fram till förfall)');
+sgtitle(['Splinerna ' names{end} '  (streckat = medelvärde fram till löptiden)']);
+exportgraphics(fig, fullfile(par.resultsDir, 'fig6_splines.png'));
+
 function fig = newFigure(w, h)
 % Ny figur med ljust tema (så att sparade bilder fungerar i rapporten)
 fig = figure('Position', [100 100 w h]);
