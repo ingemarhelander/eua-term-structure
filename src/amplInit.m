@@ -7,13 +7,13 @@ function ampl = amplInit(amplPath)
 % Kontrollerna av sökvägar kommer från forwardRates.m (lab 5).
 %
 % Indata:
-%   amplPath  mapp med ampl(.exe) och ipopt(.exe), t.ex. getenv('AMPL_PATH')
+%   amplPath  mapp med ampl(.exe) och ipopt(.exe), par.amplPath från config
 % Utdata:
 %   ampl      struct med sökvägar (exe, dat, run, out)
 
 if isempty(amplPath) || ~isfolder(amplPath)
-  error('amplInit:path', ['Hittar inte AMPL-mappen "%s". Sätt t.ex. ' ...
-        'setenv(''AMPL_PATH'', ''C:\\...\\AMPL'') i startup.m.'], amplPath);
+  error('amplInit:path', ['Hittar inte AMPL-mappen "%s". Kör scripts/setup.m ' ...
+        'en gång och välj din AMPL-mapp.'], amplPath);
 end
 ampl.exe = fullfile(amplPath, 'ampl.exe');
 if ~isfile(ampl.exe), ampl.exe = fullfile(amplPath, 'ampl'); end

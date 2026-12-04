@@ -1,14 +1,15 @@
 function tests = testRateCurve
 % Tester för fitRateCurve och looOis på syntetiska OIS-räntor.
-% Kräver AMPL: sätt setenv('AMPL_PATH', '...') först, annars hoppas testerna över.
+% Kräver AMPL (kör scripts/setup.m en gång), annars hoppas testerna över.
 tests = functiontests(localfunctions);
 end
 
 function setupOnce(tc)
 addpath(fullfile(fileparts(mfilename('fullpath')), '..', 'src'), ...
         fullfile(fileparts(mfilename('fullpath')), '..', 'config'));
-tc.assumeNotEmpty(getenv('AMPL_PATH'), 'AMPL_PATH saknas, hoppar över AMPL-tester.');
-tc.TestData.ampl = amplInit(getenv('AMPL_PATH'));
+amplPath = config().amplPath;
+tc.assumeNotEmpty(amplPath, 'AMPL saknas (kör scripts/setup.m), hoppar över AMPL-tester.');
+tc.TestData.ampl = amplInit(amplPath);
 tc.TestData.par = struct('lambdaR', 1e10, 'oisBands', [1 5], ...
                          'oisWeights', [1 1 1], 'gR', []);
 end
