@@ -14,13 +14,14 @@ and evaluates how well they price the futures.
 `ln F(T) = ln S + z_S + R(T) − Q(T)`
 
 ## Status
-Framework in place: `main.m` and documented function stubs in `src/`.
-Nothing is implemented yet.
+Base implementation done and tested (`tests/`). Step 2 runs on real data
+(May 2021 – Dec 2026, 1438 days, 13–19 ICE contracts per day). Waiting for
+€STR OIS data for step 1; until then `main.m` runs step 2 with `R(T) = 0`.
 
 ## Files
 ```mermaid
 flowchart TD
-  xlsx[(data/eua.xlsx)] --> loadData
+  xlsx[(data/*.xlsx)] --> loadData
   main[main.m] --> loadData
   main --> selectDay
   selectDay --> oisSchedule
@@ -28,6 +29,8 @@ flowchart TD
   main --> fitRateCurve
   main --> fitConvYield
   main --> looFutures
+  main --> looOis
+  looOis --> fitRateCurve
   looFutures --> fitConvYield
   fitRateCurve --> rateSpline[rateSpline.mod]
   fitRateCurve --> splineMatrices
@@ -42,7 +45,7 @@ flowchart TD
 | File | Purpose |
 |---|---|
 | `main.m` | Settings, runs all steps, summary and figures |
-| `src/loadData.m` | Excel (Refinitiv export) → `data` struct |
+| `src/loadData.m` | Excel (Workspace export) → `data` struct |
 | `src/selectDay.m` | Instruments for one day, cleaning, maturities |
 | `src/oisSchedule.m` | OIS payment dates and accrual periods |
 | `src/splineMatrices.m` | Curvature matrix `H` and continuity constraints |
@@ -51,10 +54,14 @@ flowchart TD
 | `src/fitRateCurve.m` + `rateSpline.mod` | Step 1 |
 | `src/fitConvYield.m` | Step 2 |
 | `src/looFutures.m` | Leave-one-out pricing errors for futures |
-| `src/amplInit.m` | Start AMPL with IPOPT |
+| `src/looOis.m` | Leave-one-out pricing errors for OIS |
+| `src/amplInit.m` | Set up AMPL with IPOPT (run as a program, no Java needed) |
+| `tests/` | Unit tests, run with `runtests('tests')` |
 
-Expected Excel layout (`data/eua.xlsx`): sheets `OIS`, `Futures`, `Spot`,
-`Expiry` (see `loadData.m`).
+**Data** (Google Drive): `EUA_Market_Data.xlsx` with ICE futures
+(`Futures_YYYY`, field `SETTLE`), spot (`Spot`, block `ECEFDc1`) and expiry
+dates (`QA_Contracts`). €STR OIS in `ois.xlsx`, same block layout, one block
+per tenor with the tenor in the RIC. Read once and cached in `data/eua.mat`.
 
 ## Plan
 1. **Base implementation:** spline functions → step 2 (testable without
@@ -67,8 +74,10 @@ Expected Excel layout (`data/eua.xlsx`): sheets `OIS`, `Futures`, `Spot`,
 ## Getting started
 1. Clone the repo and download `data/` and `docs/` from the group's Google
    Drive (not in Git).
-2. Set `par.amplPath` in `main.m` to your AMPL folder.
-3. Run `main.m` from the repo root.
+2. Point MATLAB to your AMPL folder (with `ampl` and `ipopt`), e.g. in
+   `startup.m`: `setenv('AMPL_PATH', 'C:\...\AMPL')`.
+3. Run `main.m` from the repo root. Delete `data/eua.mat` after new data.
+4. Tests: `runtests('tests')` (AMPL tests are skipped without `AMPL_PATH`).
 
 ## Workflow
 One branch per task, merged via pull request. One owner per file.
