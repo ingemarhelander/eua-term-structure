@@ -5,7 +5,8 @@ tests = functiontests(localfunctions);
 end
 
 function setupOnce(tc)
-addpath(fullfile(fileparts(mfilename('fullpath')), '..', 'src'));
+addpath(fullfile(fileparts(mfilename('fullpath')), '..', 'src'), ...
+        fullfile(fileparts(mfilename('fullpath')), '..', 'config'));
 tc.assumeNotEmpty(getenv('AMPL_PATH'), 'AMPL_PATH saknas, hoppar över AMPL-tester.');
 tc.TestData.ampl = amplInit(getenv('AMPL_PATH'));
 tc.TestData.par = struct('lambdaR', 1e10, 'oisBands', [1 5], ...
@@ -46,4 +47,22 @@ ois = syntheticOis(@(t) 0.03*t);
 e = looOis(ois, tc.TestData.par, tc.TestData.ampl);
 verifyTrue(tc, isnan(e(1)) && isnan(e(end)));
 verifyLessThan(tc, max(abs(e(2:end-1))), 1e-7);
+end
+
+function testStartValueRealData(tc)
+% Riktiga dagar: föregående dags kurva och platt kurva som startvärde ska
+% ge samma kurva (kommentar 4.3). Kräver data/eua.mat med OIS.
+par = config();
+tc.assumeTrue(isfile(par.cacheFile), 'data/eua.mat saknas, kör runModel först.');
+load(par.cacheFile, 'data');
+tc.assumeTrue(isfield(data, 'ois'), 'Ingen OIS-data.');
+tau = linspace(0, 10, 200)';
+for k = round(linspace(2, numel(data.dates), 10))
+  prev = fitRateCurve(selectDay(data, k-1, par).ois, par, [], tc.TestData.ampl);
+  ois = selectDay(data, k, par).ois;
+  c1 = fitRateCurve(ois, par, prev.xi, tc.TestData.ampl);
+  c2 = fitRateCurve(ois, par, [], tc.TestData.ampl);
+  verifyEqual(tc, splineEval(c1.sp, c1.xi, tau), splineEval(c2.sp, c2.xi, tau), ...
+              'AbsTol', 1e-6, char(data.dates(k)));
+end
 end

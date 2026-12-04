@@ -14,70 +14,57 @@ and evaluates how well they price the futures.
 `ln F(T) = ln S + z_S + R(T) − Q(T)`
 
 ## Status
-Base implementation done and tested (`tests/`). Step 2 runs on real data
-(May 2021 – Dec 2026, 1438 days, 13–19 ICE contracts per day). Waiting for
-€STR OIS data for step 1; until then `main.m` runs step 2 with `R(T) = 0`.
+Base implementation done: both steps, leave-one-out and choice of λ run on
+real data (May 2021 – Dec 2026, 1438 days). Next: benchmarks and evaluation.
+Details and results: [notes/status.md](notes/status.md).
 
-## Files
+## Getting started
+1. Clone the repo and download `data/` (and `docs/`) from the group's Google
+   Drive. Data is never put in Git.
+2. Point MATLAB to your AMPL folder (with `ampl` and `ipopt`), e.g. in
+   `startup.m`: `setenv('AMPL_PATH', 'C:\...\AMPL')`. No Java needed.
+3. Run `scripts/runModel.m` (about 6 min), then `plotting/plotResults.m`.
+   Scripts can be run from any folder.
+4. Tests: `runtests('tests')` (AMPL tests are skipped without `AMPL_PATH`).
+
+All settings for a run (files, period, penalty weights, λ grids) are in
+`config/config.m`. To try a variant, change it there or override a field in
+the script after `par = config()`. Delete `data/eua.mat` after new data.
+
+## Folders
+| Folder | Contents |
+|---|---|
+| `config/` | `config.m`: all settings |
+| `scripts/` | `runModel.m`: both steps and leave-one-out for every day; `tuneLambda.m`: choose λ₁, λ₂, λ_S (about 45 min) |
+| `plotting/` | `plotResults.m`: figures from the last run, PNG in `results/` |
+| `src/` | Functions, see below |
+| `tests/` | Unit tests |
+| `notes/` | Project status |
+| `data/`, `results/`, `docs/` | Local only (gitignored) |
+
+## Flow
 ```mermaid
-flowchart TD
-  xlsx[(data/*.xlsx)] --> loadData
-  main[main.m] --> loadData
-  main --> selectDay
-  selectDay --> oisSchedule
-  main --> amplInit
-  main --> fitRateCurve
-  main --> fitConvYield
-  main --> looFutures
-  main --> looOis
-  looOis --> fitRateCurve
-  looFutures --> fitConvYield
-  fitRateCurve --> rateSpline[rateSpline.mod]
-  fitRateCurve --> splineMatrices
-  fitRateCurve --> splineIntegral
-  fitConvYield --> splineMatrices
-  fitConvYield --> splineIntegral
-  main --> splineIntegral
-  main --> splineEval
-  main --> results[(results/)]
+flowchart LR
+  xlsx[(data/*.xlsx)] --> getData --> runModel
+  config[config.m] --> runModel & tuneLambda & plotResults
+  runModel -- each day --> selectDay --> fitRateCurve --> fitConvYield --> looFutures
+  runModel --> res[(results/results.mat)] --> plotResults
+  tuneLambda --> looOis & looFutures
 ```
 
-| File | Purpose |
+| Function (`src/`) | Purpose |
 |---|---|
-| `main.m` | Settings, runs all steps, summary and figures |
-| `src/loadData.m` | Excel (Workspace export) → `data` struct |
-| `src/selectDay.m` | Instruments for one day, cleaning, maturities |
-| `src/oisSchedule.m` | OIS payment dates and accrual periods |
-| `src/splineMatrices.m` | Curvature matrix `H` and continuity constraints |
-| `src/splineIntegral.m` | Linear map `ξ → ∫₀ᵀ f` |
-| `src/splineEval.m` | Evaluate `f(τ)` (plots) |
-| `src/fitRateCurve.m` + `rateSpline.mod` | Step 1 |
-| `src/fitConvYield.m` | Step 2 |
-| `src/looFutures.m` | Leave-one-out pricing errors for futures |
-| `src/looOis.m` | Leave-one-out pricing errors for OIS |
-| `src/amplInit.m` | Set up AMPL with IPOPT (run as a program, no Java needed) |
-| `tests/` | Unit tests, run with `runtests('tests')` |
+| `getData`, `loadData` | Excel (Workspace export) → `data` struct, cached in `data/eua.mat` |
+| `selectDay`, `oisSchedule` | Instruments for one day, cleaning, OIS payment schedules (TARGET2) |
+| `splineMatrices`, `splineIntegral`, `splineEval` | Spline: curvature `H`, continuity, `ξ → ∫₀ᵀ f`, evaluation |
+| `fitRateCurve` + `rateSpline.mod`, `amplInit` | Step 1 in AMPL + IPOPT (run as a program) |
+| `fitConvYield` | Step 2 (KKT system) |
+| `looFutures`, `looOis` | Leave-one-out pricing errors |
 
 **Data** (Google Drive): `EUA_Market_Data.xlsx` with ICE futures
 (`Futures_YYYY`, field `SETTLE`), spot (`Spot`, block `ECEFDc1`) and expiry
-dates (`QA_Contracts`). €STR OIS in `ois.xlsx`, same block layout, one block
-per tenor with the tenor in the RIC. Read once and cached in `data/eua.mat`.
-
-## Plan
-1. **Base implementation:** spline functions → step 2 (testable without
-   real data) → data loading → step 1 → leave-one-out errors
-2. **Penalty weights:** choose λ with leave-one-out on the training period
-3. **Benchmarks:** bootstrap with interpolation, discretized method
-   (Blomvall 2017, reuse `forwardRatesLS.mod` from lab 5)
-4. **Evaluation:** OIS leave-one-out, Diebold–Mariano test, tables and figures
-
-## Getting started
-1. Clone the repo and download `data/` and `docs/` from the group's Google
-   Drive (not in Git).
-2. Point MATLAB to your AMPL folder (with `ampl` and `ipopt`), e.g. in
-   `startup.m`: `setenv('AMPL_PATH', 'C:\...\AMPL')`.
-3. Run `main.m` from the repo root. Delete `data/eua.mat` after new data.
-4. Tests: `runtests('tests')` (AMPL tests are skipped without `AMPL_PATH`).
+dates (`QA_Contracts`); `ois.xlsx` with 17 €STR OIS tenors (1W–10Y, field
+`MID`), same block layout, one block per tenor with the tenor in the RIC.
 
 ## Workflow
 One branch per task, merged via pull request. One owner per file.

@@ -4,7 +4,8 @@ function sched = oisSchedule(tradeDate, tenor)
 % Start två bankdagar efter handelsdagen. Löptid <= 1 år: en betalning vid
 % förfall. Längre: årliga betalningar räknat bakåt från förfall (18M ger
 % betalning efter 6M och 18M). Datum justeras med modified following.
-% Förenkling: bara helger räknas som helgdagar (ingen TARGET2-kalender).
+% Bankdagar enligt TARGET2: inte helg, 1 jan, långfredag, annandag påsk,
+% 1 maj, 25 eller 26 dec.
 %
 % Indata:
 %   tradeDate  datetime
@@ -23,7 +24,7 @@ n = str2double(tok{1});
 start = tradeDate;
 for i = 1:2                                    % två bankdagar
   start = start + 1;
-  while isWeekend(start), start = start + 1; end
+  while isHoliday(start), start = start + 1; end
 end
 
 switch tok{2}
@@ -43,18 +44,34 @@ sched.delta = days(diff([start; pay])) / 360;
 end
 
 function d = modFollowing(d)
-% Nästa vardag, men föregående vardag om månaden då byts
+% Nästa bankdag, men föregående bankdag om månaden då byts
 for i = 1:numel(d)
   a = d(i);
-  while isWeekend(a), a = a + 1; end
+  while isHoliday(a), a = a + 1; end
   if month(a) ~= month(d(i))
     a = d(i);
-    while isWeekend(a), a = a - 1; end
+    while isHoliday(a), a = a - 1; end
   end
   d(i) = a;
 end
 end
 
-function w = isWeekend(d)
-w = ismember(weekday(d), [1 7]);               % söndag = 1, lördag = 7
+function h = isHoliday(d)
+% Helg eller TARGET2-helgdag
+e = easterSunday(year(d));
+h = ismember(weekday(d), [1 7]) ...                       % söndag = 1, lördag = 7
+    || (month(d) == 1 && day(d) == 1) || (month(d) == 5 && day(d) == 1) ...
+    || (month(d) == 12 && ismember(day(d), [25 26])) ...
+    || d == e - 2 || d == e + 1;                          % långfredag, annandag påsk
+end
+
+function e = easterSunday(y)
+% Påskdagen (gregoriansk kalender, Meeus/Jones/Butcher)
+a = mod(y, 19); b = floor(y/100); c = mod(y, 100);
+f = floor((b + 8)/25); g = floor((b - f + 1)/3);
+h = mod(19*a + b - floor(b/4) - g + 15, 30);
+L = mod(32 + 2*mod(b, 4) + 2*floor(c/4) - h - mod(c, 4), 7);
+m = floor((a + 11*h + 22*L)/451);
+n = h + L - 7*m + 114;
+e = datetime(y, floor(n/31), mod(n, 31) + 1);
 end
