@@ -94,48 +94,113 @@ datetick('x', 'yyyy', 'keeplimits'); colorbar; clim([-4 1]);
 ylabel('Löptid [år]'); title('Convenience yield f_q [%]');
 exportgraphics(fig, fullfile(par.resultsDir, 'fig5_fq_heatmap.png'));
 
-%% 6. Splinerna en dag: polynombitar, knutar och anpassning till marknaden
-k = pick(end);
-day = selectDay(data, k, par);
-fig = newFigure(1200, 750);
-for p = 1:2
-  if p == 1, c = curveR{k}; name = 'Räntekurva f_r (knutar vid OIS-förfall)';
-  else,      c = curveQ{k}; name = 'Convenience yield f_q (knutar vid futures förfall)'; end
-  if isempty(c), continue; end
-  subplot(2, 2, p); hold on; box on; grid on;
-  col = [0 0.45 0.74; 0.85 0.33 0.1];
-  for i = 1:c.sp.n                                  % ett polynom per intervall
-    t = linspace(c.sp.knots(i), c.sp.knots(i+1), 50)';
-    plot(t, 100*splineEval(c.sp, c.xi, t), 'Color', col(mod(i, 2) + 1, :), 'LineWidth', 2);
+%% 6. Splinerna för exempeldagarna: polynombitar, knutar och anpassning
+% Övre raden: splinen f(tau), en färg per polynom. Streckat: medelvärdet
+% fram till tau, R(tau)/tau resp. Q(tau)/tau, som räknas ur splinen (inte data).
+% Nedre raden: marknadspriser mot modellen.
+col = [0 0.45 0.74; 0.85 0.33 0.1];
+for n = 1:numel(pick)
+  k = pick(n);
+  day = selectDay(data, k, par);
+  Rfut = zeros(size(day.fut.T));
+  if hasOis, Rfut = splineIntegral(curveR{k}.sp, day.fut.T) * curveR{k}.xi; end
+  qbar = Rfut./day.fut.T - log(day.fut.F/day.S)./day.fut.T;     % ekv 18
+  fig = newFigure(1200, 800);
+
+  for p = 1:2
+    if p == 1, c = curveR{k}; else, c = curveQ{k}; end
+    if isempty(c), continue; end
+    subplot(2, 2, p); hold on; box on; grid on;
+    for i = 1:c.sp.n                                % ett polynom per intervall
+      t = linspace(c.sp.knots(i), c.sp.knots(i+1), 50)';
+      h = plot(t, 100*splineEval(c.sp, c.xi, t), 'Color', col(mod(i, 2) + 1, :), 'LineWidth', 2);
+      if i == 1, hPiece = h; end
+    end
+    hKnot = plot(c.sp.knots, 100*splineEval(c.sp, c.xi, c.sp.knots), 'k.', 'MarkerSize', 14);
+    t = linspace(0.01, max(c.sp.knots), 300)';
+    hMean = plot(t, 100*(splineIntegral(c.sp, t) * c.xi) ./ t, 'k--');
+    xlabel('Löptid \tau [år]'); ylabel('%');
+    if p == 1
+      title('Räntekurva f_r(\tau), knutar vid OIS-förfall');
+      legend([hPiece hKnot hMean], {'f_r(\tau), en färg per polynom', ...
+             'knut (kurvans värde, inte data)', 'nollkupongränta R(\tau)/\tau (härledd)'}, ...
+             'Location', 'best');
+    else
+      title('Convenience yield f_q(\tau), knutar vid futures förfall');
+      legend([hPiece hKnot hMean], {'f_q(\tau), en färg per polynom', ...
+             'knut (kurvans värde, inte data)', 'medel Q(\tau)/\tau (härlett)'}, ...
+             'Location', 'best');
+    end
   end
-  plot(c.sp.knots, 100*splineEval(c.sp, c.xi, c.sp.knots), 'k.', 'MarkerSize', 14);
-  t = linspace(0.01, max(c.sp.knots), 300)';
-  plot(t, 100*(splineIntegral(c.sp, t) * c.xi) ./ t, 'k--');   % medelvärde fram till t
-  xlabel('Löptid [år]'); ylabel('%'); title(name);
-  legend({'polynombitar'}, 'Location', 'best');
+
+  if hasOis                                         % OIS: noterad mot modellens swapränta (ekv 15)
+    subplot(2, 2, 3); hold on; box on; grid on;
+    Kmod = zeros(size(day.ois.K));
+    for i = 1:numel(Kmod)
+      s = day.ois.sched(i);
+      D = exp(-splineIntegral(curveR{k}.sp, [s.t0; s.tPay]) * curveR{k}.xi);
+      Kmod(i) = (D(1) - D(end)) / sum(s.delta .* D(2:end));
+    end
+    plot(day.ois.T, 100*day.ois.K, 'o', day.ois.T, 100*Kmod, 'x', 'MarkerSize', 8);
+    xlabel('Löptid [år]'); ylabel('%');
+    legend('noterad OIS-ränta', 'swapränta ur f_r (ekv 15)', 'Location', 'best');
+    title(sprintf('OIS: noterat mot modell, största fel %.2f bp', 1e4*max(abs(day.ois.K - Kmod))));
+  end
+
+  subplot(2, 2, 4); hold on; box on; grid on;       % futures: implicit yield (ekv 18)
+  t = linspace(min(day.fut.T), max(day.fut.T), 300)';
+  plot(t, 100*(splineIntegral(curveQ{k}.sp, t) * curveQ{k}.xi - zS(k)) ./ t, 'LineWidth', 1.5);
+  plot(day.fut.T, 100*qbar, 'o');
+  xlabel('Löptid [år]'); ylabel('%');
+  legend('modell: (Q(T) - z_S)/T', 'marknad: implicit yield (ekv 18)', 'Location', 'best');
+  title('Futures: implicit yield');
+  subtitle('Kurvan ska inte gå genom punkterna: \lambda_2 väger jämnhet mot brus');
+  sgtitle(['Splinerna ' names{n}]);
+  exportgraphics(fig, fullfile(par.resultsDir, ['fig6_splines_' names{n} '.png']));
 end
 
-if hasOis                                           % OIS: noterad mot modellens swapränta (ekv 15)
-  subplot(2, 2, 3); hold on; box on; grid on;
-  Kmod = zeros(size(day.ois.K));
-  for i = 1:numel(Kmod)
-    s = day.ois.sched(i);
-    D = exp(-splineIntegral(curveR{k}.sp, [s.t0; s.tPay]) * curveR{k}.xi);
-    Kmod(i) = (D(1) - D(end)) / sum(s.delta .* D(2:end));
-  end
-  plot(day.ois.T, 100*day.ois.K, 'o', day.ois.T, 100*Kmod, 'x', 'MarkerSize', 8);
-  xlabel('Löptid [år]'); ylabel('%'); legend('noterad OIS-ränta', 'modell', 'Location', 'best');
-  title(sprintf('OIS: största fel %.2f bp', 1e4*max(abs(day.ois.K - Kmod))));
+%% 7. Val av straffvikter (från scripts/tuneLambda.m)
+lambdaFile = fullfile(par.resultsDir, 'lambda.mat');
+if isfile(lambdaFile)
+  L = load(lambdaFile);
+  [~, iS] = min(abs(L.par.gridS - L.lambdaS));
+  fig = newFigure(1100, 420);
+  subplot(1, 2, 1); semilogx(L.par.gridR, 1e4*L.rmseR, 'o-'); hold on; grid on;
+  semilogx(L.lambdaR, 1e4*min(L.rmseR), 'r*', 'MarkerSize', 12);
+  xlabel('\lambda_1'); ylabel('RMSE [bp]'); title('Steg 1: leave-one-out OIS');
+  legend('', ['valt \lambda_1 = ' sprintf('%.0e', L.lambdaR)], 'Location', 'best');
+  subplot(1, 2, 2); semilogx(L.par.gridQ, 1e4*L.rmseQ(:, iS), 'o-'); hold on; grid on;
+  semilogx(L.lambdaQ, 1e4*min(L.rmseQ(:)), 'r*', 'MarkerSize', 12);
+  xlabel('\lambda_2'); ylabel('RMSE [bp yield]');
+  title(['Steg 2: leave-one-out futures (\lambda_S = ' sprintf('%.0e', L.lambdaS) ')']);
+  legend('', ['valt \lambda_2 = ' sprintf('%.0e', L.lambdaQ)], 'Location', 'best');
+  sgtitle(sprintf('Val av straffvikter, %d träningsdagar', numel(L.days)));
+  exportgraphics(fig, fullfile(par.resultsDir, 'fig7_lambda.png'));
 end
 
-subplot(2, 2, 4); hold on; box on; grid on;         % futures: implicit yield (ekv 18)
-t = linspace(min(day.fut.T), max(day.fut.T), 300)';
-plot(t, 100*(splineIntegral(curveQ{k}.sp, t) * curveQ{k}.xi - zS(k)) ./ t, 'LineWidth', 1.5);
-plot(day.fut.T, 100*qbar, 'o');                     % qbar från avsnitt 2 (samma dag)
-xlabel('Löptid [år]'); ylabel('%'); legend('modell', 'marknad', 'Location', 'best');
-title('Futures: implicit yield (medel av f_q fram till förfall)');
-sgtitle(['Splinerna ' names{end} '  (streckat = medelvärde fram till löptiden)']);
-exportgraphics(fig, fullfile(par.resultsDir, 'fig6_splines.png'));
+%% 8. Data: spotpris, OIS-räntor och antal instrument per dag
+fig = newFigure(1100, 650);
+subplot(3, 1, 1); plot(data.dates, data.spot); grid on;
+ylabel('EUR/t'); title('Spotpris S (ICE EUA Daily Future)');
+if hasOis
+  subplot(3, 1, 2); hold on; grid on; box on;
+  show = {'EUREST1M=', 'EUREST2Y=', 'EUREST5Y=', 'EUREST10Y='};
+  for i = find(ismember(data.ois.tenor, show))
+    plot(data.dates, 100*data.ois.rate(:, i));
+  end
+  ylabel('%'); title('€STR-OIS'); legend(erase(data.ois.tenor(ismember(data.ois.tenor, show)), {'EUREST', '='}), ...
+         'Location', 'northwest');
+end
+nFut = zeros(K, 1); nOis = zeros(K, 1);
+for k = 1:K
+  day = selectDay(data, k, par);
+  nFut(k) = numel(day.fut.T);
+  if hasOis, nOis(k) = numel(day.ois.T); end
+end
+subplot(3, 1, 3); plot(data.dates, nFut, data.dates, nOis); grid on;
+ylabel('antal'); legend('futures (efter rensning)', 'OIS', 'Location', 'best');
+title('Antal instrument per dag');
+exportgraphics(fig, fullfile(par.resultsDir, 'fig8_data.png'));
 
 function fig = newFigure(w, h)
 % Ny figur med ljust tema (så att sparade bilder fungerar i rapporten)
