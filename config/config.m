@@ -10,7 +10,11 @@ par.oisFile    = fullfile(par.root, 'data', 'ois.xlsx');  % €STR-OIS, saknas f
 par.oisField   = 'MID';                                   % fältnamn i OIS-blocken
 par.cacheFile  = fullfile(par.root, 'data', 'eua.mat');   % ta bort filen för att läsa om Excel
 par.resultsDir = fullfile(par.root, 'results');
-par.amplPath   = getenv('AMPL_PATH');                     % sätt i startup.m: setenv('AMPL_PATH', 'C:\...\AMPL')
+par.amplPath   = getenv('AMPL_PATH');                     % AMPL-mappen: miljövariabel, annars
+localFile      = fullfile(par.root, 'config', 'local.txt');  % config/local.txt från scripts/setup.m
+if isempty(par.amplPath) && isfile(localFile)
+  par.amplPath = strtrim(fileread(localFile));
+end
 
 % Period
 par.trainEnd   = datetime(2024, 12, 31);   % träning t.o.m., test därefter

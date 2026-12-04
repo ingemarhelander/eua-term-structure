@@ -21,11 +21,12 @@ Details and results: [notes/status.md](notes/status.md).
 ## Getting started
 1. Clone the repo and download `data/` (and `docs/`) from the group's Google
    Drive. Data is never put in Git.
-2. Point MATLAB to your AMPL folder (with `ampl` and `ipopt`), e.g. in
-   `startup.m`: `setenv('AMPL_PATH', 'C:\...\AMPL')`. No Java needed.
+2. Run `scripts/setup.m` once per computer and choose your AMPL folder (with
+   `ampl` and `ipopt`, e.g. the one from lab 5). It is saved in
+   `config/local.txt` (not in Git). No Java needed.
 3. Run `scripts/runModel.m` (about 6 min), then `plotting/plotResults.m`.
    Scripts can be run from any folder.
-4. Tests: `runtests('tests')` (AMPL tests are skipped without `AMPL_PATH`).
+4. Tests: `runtests('tests')` (AMPL tests are skipped if AMPL is not set up).
 
 All settings for a run (files, period, penalty weights, λ grids) are in
 `config/config.m`. To try a variant, change it there or override a field in
@@ -35,7 +36,7 @@ the script after `par = config()`. Delete `data/eua.mat` after new data.
 | Folder | Contents |
 |---|---|
 | `config/` | `config.m`: all settings |
-| `scripts/` | `runModel.m`: both steps and leave-one-out for every day; `tuneLambda.m`: choose λ₁, λ₂, λ_S (about 45 min) |
+| `scripts/` | `setup.m`: choose AMPL folder once; `runModel.m`: both steps and leave-one-out for every day; `tuneLambda.m`: choose λ₁, λ₂, λ_S (about 45 min) |
 | `plotting/` | `plotResults.m`: figures from the last run, PNG in `results/` |
 | `src/` | Functions, see below |
 | `tests/` | Unit tests |
