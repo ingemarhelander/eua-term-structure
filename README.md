@@ -15,8 +15,9 @@ and evaluates how well they price the futures.
 
 ## Status
 Base implementation done: both steps, leave-one-out and choice of λ run on
-real data (May 2021 – Dec 2026, 1438 days). Next: benchmarks and evaluation.
-Details and results: [notes/status.md](notes/status.md).
+real data (May 2021 – Dec 2026, 1438 days). Reference method bootstrap done.
+Next: the discretized reference method and evaluation (Diebold–Mariano).
+Open tasks are tracked as GitHub issues.
 
 ## Getting started
 1. Clone the repo and download `data/` (and `docs/`) from the group's Google
@@ -40,8 +41,7 @@ the script after `par = config()`. Delete `data/eua.mat` after new data.
 | `plotting/` | `plotResults.m`: figures from the last run, PNG in `results/`; `plotMethods.m`: spline vs reference methods (curves for the example days, leave-one-out error per maturity on the test period) |
 | `src/` | Functions, see below |
 | `tests/` | Unit tests |
-| `notes/` | Project status |
-| `data/`, `results/`, `docs/` | Local only (gitignored) |
+| `data/`, `results/`, `docs/`, `notes/` | Local only (gitignored) |
 
 ## Flow
 ```mermaid
