@@ -1,6 +1,6 @@
 function tests = testBootstrap
 % Tester för referensmetoden bootstrap: bootRateCurve, bootConvYield,
-% bootIntegral, looOisBoot och looFuturesBoot. Kräver inte AMPL.
+% bootIntegral, bootEval, looOisBoot och looFuturesBoot. Kräver inte AMPL.
 tests = functiontests(localfunctions);
 end
 
@@ -34,6 +34,18 @@ function testIntegral(tc)
 curve = struct('knots', [0; 1; 3], 'f', [0.01; 0.03]);
 T = [0; 0.5; 1; 2; 3; 4];
 verifyEqual(tc, bootIntegral(curve, T), [0; 0.005; 0.01; 0.04; 0.07; 0.10], 'AbsTol', 1e-15);
+end
+
+function testEvalMatchesIntegral(tc)
+% bootEval ska vara derivatan av bootIntegral: int_0^T bootEval = bootIntegral(T)
+ois = syntheticOis(@(t) 0.02*t + 0.01*(t - (1 - exp(-t))));
+curve = bootRateCurve(ois);
+for T = [0.3, 1, 2.5, 10, 12]                      % 12 > sista knuten: platt
+  w = curve.knots(curve.knots > 0 & curve.knots < T);
+  I = integral(@(x) reshape(bootEval(curve, x(:)), size(x)), 0, T, ...
+               'Waypoints', w, 'AbsTol', 1e-14, 'RelTol', 1e-12);
+  verifyEqual(tc, I, bootIntegral(curve, T), 'AbsTol', 1e-12);
+end
 end
 
 function testFlatCurve(tc)

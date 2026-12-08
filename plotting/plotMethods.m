@@ -1,0 +1,128 @@
+%% plotMethods.m - Jämför splinen med referensmetoderna (rapport 4.6)
+% Läser results.mat (runModel) och results_boot.mat (runBootstrap).
+% Kan köras från vilken mapp som helst. Sparar PNG-filer i results/ och
+% skriver felen per löptid som tabell i kommandofönstret.
+%   fig9:  f_r och f_q för exempeldagarna, en kurva per metod
+%   fig10: leave-one-out-fel för futures per löptid på testperioden,
+%          RMSE och medelfel i ln F (ekv 23)
+% Ny metod (t.ex. den diskretiserade): lägg till en rad i mth med
+% resultatfil, färg och en funktion som ger f(tau) ur en sparad kurva.
+
+clearvars -except data; clc;
+root = fileparts(fileparts(mfilename('fullpath')));   % repots rot
+addpath(fullfile(root, 'src'), fullfile(root, 'config'));
+par = config();
+if ~exist('data', 'var'), data = getData(par); end
+
+% Metoderna. Färgen följer metoden i alla figurer (referenspalettens ordning).
+mth = struct( ...
+  'name',  {'spline', 'bootstrap'}, ...
+  'file',  {'results.mat', 'results_boot.mat'}, ...
+  'color', {[37 125 224]/255, [244 114 48]/255}, ...      % #257de0, #f47230
+  'fEval', {@(c, t) splineEval(c.sp, c.xi, t), @bootEval});
+nM = numel(mth);
+res = cell(nM, 1);
+for m = 1:nM
+  f = fullfile(par.resultsDir, mth(m).file);
+  if ~isfile(f)
+    error('plotMethods:file', '%s saknas. Kör runModel och runBootstrap först.', f);
+  end
+  res{m} = load(f, 'curveR', 'curveQ', 'err');
+end
+
+pick = arrayfun(@(d) find(data.dates >= d, 1), ...       % samma exempeldagar som plotResults
+                datetime({'2021-06-01', '2022-10-03', '2024-06-03', '2026-12-01'}));
+names = cellstr(string(data.dates(pick), 'yyyy-MM-dd'));
+
+%% 9. Kurvorna för exempeldagarna, en färg per metod
+% Övre raden f_r, nedre raden f_q. Alla metoder har knutar i instrumentens
+% förfall. Kurvan beräknas även strax före varje knut, så att hopp ritas lodrätt.
+fig = newFigure(1400, 650);
+tl = tiledlayout(fig, 2, numel(pick), 'TileSpacing', 'compact', 'Padding', 'compact');
+h = gobjects(nM, 1);
+for p = 1:2
+  for n = 1:numel(pick)
+    k = pick(n);
+    day = selectDay(data, k, par);
+    if p == 1, Tk = day.ois.T; else, Tk = day.fut.T; end
+    t = unique([linspace(0, Tk(end), 1000)'; Tk; Tk - 1e-9]);
+    ax = nexttile(tl); hold(ax, 'on'); box(ax, 'on'); grid(ax, 'on');
+    yline(ax, 0, 'Color', [0.76 0.76 0.76]);              % nollinje
+    for m = nM:-1:1                                        % splinen överst
+      if p == 1, c = res{m}.curveR{k}; else, c = res{m}.curveQ{k}; end
+      if isempty(c), continue; end
+      h(m) = plot(ax, t, 100*mth(m).fEval(c, t), 'Color', mth(m).color, 'LineWidth', 1.5);
+    end
+    xlim(ax, [0 Tk(end)]);
+    if p == 1, title(ax, names{n}); end
+    if n == 1 && p == 1, ylabel(ax, 'Räntekurva f_r [%]'); end
+    if n == 1 && p == 2, ylabel(ax, 'Convenience yield f_q [%]'); end
+  end
+end
+xlabel(tl, 'Löptid [år]');
+lg = legend(h, {mth.name}, 'Orientation', 'horizontal');
+lg.Layout.Tile = 'north';
+exportgraphics(fig, fullfile(par.resultsDir, 'fig9_methods_curves.png'));
+
+%% 10. Leave-one-out-fel för futures per löptid på testperioden (ekv 23)
+% Bara observationer som alla metoder har, så att metoderna jämförs på
+% samma kontrakt och dagar (som i Diebold-Mariano, ekv 24).
+T = days(data.fut.expiry - data.dates) / 365;
+edges = [0 0.5 1 2 3 5 8];                               % samma band som fig3
+nB = numel(edges) - 1;
+test = data.dates > par.trainEnd;
+ok = repmat(test, 1, size(T, 2));
+for m = 1:nM, ok = ok & ~isnan(res{m}.err); end
+rmse = nan(nB, nM); bias = nan(nB, nM); nObs = zeros(nB, 1);
+for b = 1:nB
+  in = ok & T >= edges(b) & T < edges(b+1);
+  nObs(b) = nnz(in);
+  for m = 1:nM
+    rmse(b, m) = sqrt(mean(res{m}.err(in).^2));
+    bias(b, m) = mean(res{m}.err(in));
+  end
+end
+rmseTot = arrayfun(@(m) sqrt(mean(res{m}.err(ok).^2)), 1:nM);
+biasTot = arrayfun(@(m) mean(res{m}.err(ok)), 1:nM);
+period = sprintf('%s – %s', string(data.dates(find(test, 1)), 'yyyy-MM-dd'), ...
+                 string(data.dates(find(test, 1, 'last')), 'yyyy-MM-dd'));
+
+labels = compose('%g-%g år', edges(1:end-1)', edges(2:end)');
+keep = nObs > 0;                    % tomma band (längsta kontraktet lämnas aldrig ut)
+labels = labels(keep); rmse = rmse(keep, :); bias = bias(keep, :); nObs = nObs(keep);
+fig = newFigure(1200, 480);
+tl = tiledlayout(fig, 1, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
+vals = {rmse, bias};  tots = {rmseTot, biasTot};
+ttl = {'RMSE', 'Medelfel (marknad - modell)'};
+for p = 1:2
+  ax = nexttile(tl); hold(ax, 'on'); box(ax, 'on'); grid(ax, 'on');
+  hb = bar(ax, categorical(labels, labels), 1e4*vals{p}, 0.7, 'EdgeColor', 'none');
+  for m = 1:nM, hb(m).FaceColor = mth(m).color; end
+  ylabel(ax, 'bp av ln F');
+  title(ax, ttl{p});
+  txt = arrayfun(@(m) sprintf('%s %.1f bp', mth(m).name, 1e4*tots{p}(m)), 1:nM, 'UniformOutput', false);
+  subtitle(ax, ['Totalt: ' strjoin(txt, ', ')]);
+end
+lg = legend(hb, {mth.name}, 'Orientation', 'horizontal');
+lg.Layout.Tile = 'north';
+title(tl, ['Leave-one-out-fel för futures per löptid, testperioden ' period]);
+exportgraphics(fig, fullfile(par.resultsDir, 'fig10_methods_loo.png'));
+
+% Samma siffror som tabell
+fprintf('Leave-one-out-fel futures, testperioden %s, bp av ln F\n', period);
+fprintf('(samma %d observationer för alla metoder)\n', nnz(ok));
+tab = table(string(labels), nObs, 'VariableNames', {'löptid', 'n'});
+for m = 1:nM
+  tab.(['RMSE ' mth(m).name]) = round(1e4*rmse(:, m), 1);
+  tab.(['medel ' mth(m).name]) = round(1e4*bias(:, m), 1);
+end
+disp(tab);
+for m = 1:nM
+  fprintf('Totalt %-10s RMSE %5.1f   medel %5.1f\n', mth(m).name, 1e4*rmseTot(m), 1e4*biasTot(m));
+end
+
+function fig = newFigure(w, h)
+% Ny figur med ljust tema (så att sparade bilder fungerar i rapporten)
+fig = figure('Position', [100 100 w h]);
+try theme(fig, 'light'); catch, end      % theme finns från R2025a
+end
