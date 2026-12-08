@@ -29,6 +29,11 @@ par.oisWeights = [1 1 1];  % relativ vikt W per band (<1 år, 1-5 år, >5 år)
 par.gR         = [];       % vikt på f''^2, t.ex. @(tau) exp(-max(2 - tau, 0))
 par.looOis     = false;    % leave-one-out för OIS i runModel (långsamt)
 
+% Referensmetod: diskretiserad kurva (Blomvall 2017, lab 5), samma OIS-vikter och gR
+par.lambdaRDisc = 1e5;     % vald med tuneLambdaDisc (RMSE OIS 1,39 bp)
+par.lambdaQDisc = 1e3;     % vald med tuneLambdaDisc (RMSE futures 9,78 bp yield)
+par.lambdaSDisc = 1e4;     % vald med tuneLambdaDisc
+
 % Steg 2: convenience yield (futures)
 par.lambdaQ    = 1e3;      % lambda_2, vald med tuneLambda (RMSE futures 9,8 bp yield)
 par.lambdaS    = 1e4;      % vikt på spotfelet z_S, vald med tuneLambda (påverkar knappt)

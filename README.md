@@ -15,8 +15,9 @@ and evaluates how well they price the futures.
 
 ## Status
 Base implementation done: both steps, leave-one-out and choice of λ run on
-real data (May 2021 – Dec 2026, 1438 days). Reference method bootstrap done.
-Next: the discretized reference method and evaluation (Diebold–Mariano).
+real data (May 2021 – Dec 2026, 1438 days). Reference methods: bootstrap
+done, discretized method (Blomvall) done with its own choice of λ.
+Next: evaluation (Diebold–Mariano).
 Open tasks are tracked as GitHub issues.
 
 ## Getting started
@@ -37,7 +38,7 @@ the script after `par = config()`. Delete `data/eua.mat` after new data.
 | Folder | Contents |
 |---|---|
 | `config/` | `config.m`: all settings |
-| `scripts/` | `setup.m`: choose AMPL folder once; `runModel.m`: both steps and leave-one-out for every day; `tuneLambda.m`: choose λ₁, λ₂, λ_S (about 45 min); `runBootstrap.m`: reference method bootstrap, both steps and leave-one-out (about 1 min, no AMPL) |
+| `scripts/` | `setup.m`: choose AMPL folder once; `runModel.m`: both steps and leave-one-out for every day; `tuneLambda.m`: choose λ₁, λ₂, λ_S (about 45 min); `runBootstrap.m`: reference method bootstrap, both steps and leave-one-out (about 1 min, no AMPL); `runDisc.m`: reference method discretized curve (Blomvall 2017), both steps and leave-one-out (about 10 min); `tuneLambdaDisc.m`: choose λ for the discretized method (about 2 h) |
 | `plotting/` | `plotResults.m`: figures from the last run, PNG in `results/`; `plotMethods.m`: spline vs reference methods (curves for the example days, leave-one-out error per maturity on the test period) |
 | `src/` | Functions, see below |
 | `tests/` | Unit tests |
@@ -53,7 +54,9 @@ flowchart LR
   tuneLambda --> looOis & looFutures
   getData --> runBootstrap -- each day --> bootRateCurve --> bootConvYield --> looFuturesBoot
   runBootstrap --> resBoot[(results/results_boot.mat)]
-  res & resBoot --> plotMethods
+  getData --> runDisc -- each day --> fitRateCurveDisc --> fitConvYieldDisc --> looFuturesDisc
+  runDisc --> resDisc[(results/results_disc.mat)]
+  res & resBoot & resDisc --> plotMethods
 ```
 
 | Function (`src/`) | Purpose |
@@ -66,6 +69,8 @@ flowchart LR
 | `looFutures`, `looOis` | Leave-one-out pricing errors |
 | `bootRateCurve`, `bootConvYield`, `bootIntegral`, `bootEval` | Reference method: bootstrap with linear interpolation of `R` and `Q` (raw interpolation, Hagan & West), piecewise constant `f_r` and `f_q` |
 | `looFuturesBoot`, `looOisBoot` | Leave-one-out pricing errors for the bootstrap |
+| `fitRateCurveDisc` + `rateDisc.mod`, `discAmplInit`, `fitConvYieldDisc`, `discIntegral`, `discEval` | Reference method: one forward rate per day (Blomvall 2017, lab 5), same constraints and penalties as the spline; step 1 in AMPL + IPOPT, step 2 as a sparse KKT system |
+| `looFuturesDisc`, `looOisDisc` | Leave-one-out pricing errors for the discretized curve |
 
 **Data** (Google Drive): `EUA_Market_Data.xlsx` with ICE futures
 (`Futures_YYYY`, field `SETTLE`), spot (`Spot`, block `ECEFDc1`) and expiry

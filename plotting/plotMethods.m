@@ -1,11 +1,12 @@
 %% plotMethods.m - Jämför splinen med referensmetoderna (rapport 4.6)
-% Läser results.mat (runModel) och results_boot.mat (runBootstrap).
+% Läser results.mat (runModel), results_boot.mat (runBootstrap) och
+% results_disc.mat (runDisc).
 % Kan köras från vilken mapp som helst. Sparar PNG-filer i results/ och
 % skriver felen per löptid som tabell i kommandofönstret.
 %   fig9:  f_r och f_q för exempeldagarna, en kurva per metod
 %   fig10: leave-one-out-fel för futures per löptid på testperioden,
 %          RMSE och medelfel i ln F (ekv 23)
-% Ny metod (t.ex. den diskretiserade): lägg till en rad i mth med
+% Ny metod: lägg till en rad i mth med
 % resultatfil, färg och en funktion som ger f(tau) ur en sparad kurva.
 
 clearvars -except data; clc;
@@ -16,16 +17,16 @@ if ~exist('data', 'var'), data = getData(par); end
 
 % Metoderna. Färgen följer metoden i alla figurer (referenspalettens ordning).
 mth = struct( ...
-  'name',  {'spline', 'bootstrap'}, ...
-  'file',  {'results.mat', 'results_boot.mat'}, ...
-  'color', {[37 125 224]/255, [244 114 48]/255}, ...      % #257de0, #f47230
-  'fEval', {@(c, t) splineEval(c.sp, c.xi, t), @bootEval});
+  'name',  {'spline', 'bootstrap', 'diskretiserad'}, ...
+  'file',  {'results.mat', 'results_boot.mat', 'results_disc.mat'}, ...
+  'color', {[37 125 224]/255, [244 114 48]/255, [0 184 148]/255}, ...  % #257de0, #f47230, #00b894
+  'fEval', {@(c, t) splineEval(c.sp, c.xi, t), @bootEval, @discEval});
 nM = numel(mth);
 res = cell(nM, 1);
 for m = 1:nM
   f = fullfile(par.resultsDir, mth(m).file);
   if ~isfile(f)
-    error('plotMethods:file', '%s saknas. Kör runModel och runBootstrap först.', f);
+    error('plotMethods:file', '%s saknas. Kör runModel, runBootstrap och runDisc först.', f);
   end
   res{m} = load(f, 'curveR', 'curveQ', 'err');
 end
@@ -118,7 +119,7 @@ for m = 1:nM
 end
 disp(tab);
 for m = 1:nM
-  fprintf('Totalt %-10s RMSE %5.1f   medel %5.1f\n', mth(m).name, 1e4*rmseTot(m), 1e4*biasTot(m));
+  fprintf('Totalt %-14s RMSE %5.1f   medel %5.1f\n', mth(m).name, 1e4*rmseTot(m), 1e4*biasTot(m));
 end
 
 function fig = newFigure(w, h)
