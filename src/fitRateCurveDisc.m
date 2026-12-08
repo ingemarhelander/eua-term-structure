@@ -69,9 +69,14 @@ writeVector(fid, 'f0', f0, 0);
 writeVector(fid, 'I0', I0, 0);
 fclose(fid);
 
-% Kör AMPL och läs resultatet
-if isfile(ampl.out), delete(ampl.out); end
-[status, msg] = system(sprintf('"%s" "%s"', ampl.exe, ampl.run));
+% Kör AMPL och läs resultatet. Upp till tre försök: licensen förnyas över
+% internet och kan misslyckas tillfälligt ("Short term lease expired").
+for attempt = 1:3
+  if isfile(ampl.out), delete(ampl.out); end
+  [status, msg] = system(sprintf('"%s" "%s"', ampl.exe, ampl.run));
+  if status == 0 && isfile(ampl.out), break; end
+  if attempt < 3, pause(10); end
+end
 if status ~= 0 || ~isfile(ampl.out)
   error('fitRateCurveDisc:ampl', 'AMPL misslyckades:\n%s', msg);
 end

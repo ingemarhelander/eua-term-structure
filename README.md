@@ -16,8 +16,8 @@ and evaluates how well they price the futures.
 ## Status
 Base implementation done: both steps, leave-one-out and choice of λ run on
 real data (May 2021 – Dec 2026, 1438 days). Reference methods: bootstrap
-done, discretized method (Blomvall) implemented with λ not yet chosen.
-Next: λ for the discretized method and evaluation (Diebold–Mariano).
+done, discretized method (Blomvall) done with its own choice of λ.
+Next: evaluation (Diebold–Mariano).
 Open tasks are tracked as GitHub issues.
 
 ## Getting started
@@ -38,7 +38,7 @@ the script after `par = config()`. Delete `data/eua.mat` after new data.
 | Folder | Contents |
 |---|---|
 | `config/` | `config.m`: all settings |
-| `scripts/` | `setup.m`: choose AMPL folder once; `runModel.m`: both steps and leave-one-out for every day; `tuneLambda.m`: choose λ₁, λ₂, λ_S (about 45 min); `runBootstrap.m`: reference method bootstrap, both steps and leave-one-out (about 1 min, no AMPL); `runDisc.m`: reference method discretized curve (Blomvall 2017), both steps and leave-one-out (about 10 min) |
+| `scripts/` | `setup.m`: choose AMPL folder once; `runModel.m`: both steps and leave-one-out for every day; `tuneLambda.m`: choose λ₁, λ₂, λ_S (about 45 min); `runBootstrap.m`: reference method bootstrap, both steps and leave-one-out (about 1 min, no AMPL); `runDisc.m`: reference method discretized curve (Blomvall 2017), both steps and leave-one-out (about 10 min); `tuneLambdaDisc.m`: choose λ for the discretized method (about 2 h) |
 | `plotting/` | `plotResults.m`: figures from the last run, PNG in `results/`; `plotMethods.m`: spline vs reference methods (curves for the example days, leave-one-out error per maturity on the test period) |
 | `src/` | Functions, see below |
 | `tests/` | Unit tests |
