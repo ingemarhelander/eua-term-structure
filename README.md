@@ -36,8 +36,8 @@ the script after `par = config()`. Delete `data/eua.mat` after new data.
 | Folder | Contents |
 |---|---|
 | `config/` | `config.m`: all settings |
-| `scripts/` | `setup.m`: choose AMPL folder once; `runModel.m`: both steps and leave-one-out for every day; `tuneLambda.m`: choose λ₁, λ₂, λ_S (about 45 min) |
-| `plotting/` | `plotResults.m`: figures from the last run, PNG in `results/` |
+| `scripts/` | `setup.m`: choose AMPL folder once; `runModel.m`: both steps and leave-one-out for every day; `tuneLambda.m`: choose λ₁, λ₂, λ_S (about 45 min); `runBootstrap.m`: reference method bootstrap, both steps and leave-one-out (about 1 min, no AMPL) |
+| `plotting/` | `plotResults.m`: figures from the last run, PNG in `results/`; `plotMethods.m`: spline vs reference methods (curves for the example days, leave-one-out error per maturity on the test period) |
 | `src/` | Functions, see below |
 | `tests/` | Unit tests |
 | `notes/` | Project status |
@@ -51,6 +51,9 @@ flowchart LR
   runModel -- each day --> selectDay --> fitRateCurve --> fitConvYield --> looFutures
   runModel --> res[(results/results.mat)] --> plotResults
   tuneLambda --> looOis & looFutures
+  getData --> runBootstrap -- each day --> bootRateCurve --> bootConvYield --> looFuturesBoot
+  runBootstrap --> resBoot[(results/results_boot.mat)]
+  res & resBoot --> plotMethods
 ```
 
 | Function (`src/`) | Purpose |
@@ -61,6 +64,8 @@ flowchart LR
 | `fitRateCurve` + `rateSpline.mod`, `amplInit` | Step 1 in AMPL + IPOPT (run as a program) |
 | `fitConvYield` | Step 2 (KKT system) |
 | `looFutures`, `looOis` | Leave-one-out pricing errors |
+| `bootRateCurve`, `bootConvYield`, `bootIntegral`, `bootEval` | Reference method: bootstrap with linear interpolation of `R` and `Q` (raw interpolation, Hagan & West), piecewise constant `f_r` and `f_q` |
+| `looFuturesBoot`, `looOisBoot` | Leave-one-out pricing errors for the bootstrap |
 
 **Data** (Google Drive): `EUA_Market_Data.xlsx` with ICE futures
 (`Futures_YYYY`, field `SETTLE`), spot (`Spot`, block `ECEFDc1`) and expiry
