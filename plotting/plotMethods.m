@@ -4,6 +4,8 @@
 % Kan köras från vilken mapp som helst. Sparar PNG-filer i results/ och
 % skriver felen per löptid som tabell i kommandofönstret.
 %   fig9:  f_r och f_q för exempeldagarna, en kurva per metod
+%   fig11: nollkupongräntorna R(T)/T och Q(T)/T för exempeldagarna,
+%          dvs medelvärdet av f_r resp. f_q från 0 till T
 %   fig10: leave-one-out-fel för futures per löptid på testperioden,
 %          RMSE och medelfel i ln F (ekv 23)
 %   fig11: leave-one-out-fel för OIS per löptid på testperioden,
@@ -11,7 +13,8 @@
 %          runDisc beräknar det bara med par.looOis = true. Metoder utan
 %          OIS-fel hoppas över i figuren.
 % Ny metod: lägg till en rad i mth med
-% resultatfil, färg och en funktion som ger f(tau) ur en sparad kurva.
+% resultatfil, färg, en funktion som ger f(tau) och en som ger int_0^T f
+% ur en sparad kurva.
 
 clearvars -except data; clc;
 root = fileparts(fileparts(mfilename('fullpath')));   % repots rot
@@ -24,7 +27,8 @@ mth = struct( ...
   'name',  {'spline', 'bootstrap', 'diskretiserad'}, ...
   'file',  {'results.mat', 'results_boot.mat', 'results_disc.mat'}, ...
   'color', {[37 125 224]/255, [244 114 48]/255, [0 184 148]/255}, ...  % #257de0, #f47230, #00b894
-  'fEval', {@(c, t) splineEval(c.sp, c.xi, t), @bootEval, @discEval});
+  'fEval', {@(c, t) splineEval(c.sp, c.xi, t), @bootEval, @discEval}, ...
+  'iEval', {@(c, t) splineIntegral(c.sp, t) * c.xi, @bootIntegral, @discIntegral});
 nM = numel(mth);
 res = cell(nM, 1);
 for m = 1:nM
@@ -40,35 +44,49 @@ pick = arrayfun(@(d) find(data.dates >= d, 1), ...       % samma exempeldagar so
                 datetime({'2021-06-01', '2022-10-03', '2024-06-03', '2026-12-01'}));
 names = cellstr(string(data.dates(pick), 'yyyy-MM-dd'));
 
-%% 9. Kurvorna för exempeldagarna, en färg per metod
-% Övre raden f_r, nedre raden f_q. Alla metoder har knutar i instrumentens
-% förfall. Kurvan beräknas även strax före varje knut, så att hopp ritas lodrätt.
-fig = newFigure(1400, 650);
-tl = tiledlayout(fig, 2, numel(pick), 'TileSpacing', 'compact', 'Padding', 'compact');
-h = gobjects(nM, 1);
-for p = 1:2
-  for n = 1:numel(pick)
-    k = pick(n);
-    day = selectDay(data, k, par);
-    if p == 1, Tk = day.ois.T; else, Tk = day.fut.T; end
-    t = unique([linspace(0, Tk(end), 1000)'; Tk; Tk - 1e-9]);
-    ax = nexttile(tl); hold(ax, 'on'); box(ax, 'on'); grid(ax, 'on');
-    yline(ax, 0, 'Color', [0.76 0.76 0.76]);              % nollinje
-    for m = nM:-1:1                                        % splinen överst
-      if p == 1, c = res{m}.curveR{k}; else, c = res{m}.curveQ{k}; end
-      if isempty(c), continue; end
-      h(m) = plot(ax, t, 100*mth(m).fEval(c, t), 'Color', mth(m).color, 'LineWidth', 1.5);
+%% 9 och 11. Kurvorna för exempeldagarna, en färg per metod
+% Övre raden räntekurvan, nedre raden convenience yield. fig9 visar
+% terminsräntorna f_r och f_q, fig11 nollkupongräntorna R(T)/T och Q(T)/T
+% (int_0^T f / T, ingen spotjustering zS). Alla metoder har knutar i
+% instrumentens förfall. Kurvan beräknas även strax före varje knut, så att
+% hopp i f ritas lodrätt.
+kinds = struct( ...
+  'file',   {'fig9_methods_curves.png', 'fig11_methods_zero.png'}, ...
+  'ylabel', {{'Räntekurva f_r [%]', 'Convenience yield f_q [%]'}, ...
+             {'Nollkupongränta R(T)/T [%]', 'Medel Q(T)/T [%]'}});
+for kd = 1:numel(kinds)
+  fig = newFigure(1400, 650);
+  tl = tiledlayout(fig, 2, numel(pick), 'TileSpacing', 'compact', 'Padding', 'compact');
+  h = gobjects(nM, 1);
+  for p = 1:2
+    for n = 1:numel(pick)
+      k = pick(n);
+      day = selectDay(data, k, par);
+      if p == 1, Tk = day.ois.T; else, Tk = day.fut.T; end
+      t = unique([linspace(0, Tk(end), 1000)'; Tk; Tk - 1e-9]);
+      ax = nexttile(tl); hold(ax, 'on'); box(ax, 'on'); grid(ax, 'on');
+      yline(ax, 0, 'Color', [0.76 0.76 0.76]);            % nollinje
+      for m = nM:-1:1                                      % splinen överst
+        if p == 1, c = res{m}.curveR{k}; else, c = res{m}.curveQ{k}; end
+        if isempty(c), continue; end
+        if kd == 1
+          y = mth(m).fEval(c, t);
+        else
+          y = mth(m).iEval(c, t) ./ t;
+          y(t == 0) = mth(m).fEval(c, 0);                  % gränsvärdet f(0)
+        end
+        h(m) = plot(ax, t, 100*y, 'Color', mth(m).color, 'LineWidth', 1.5);
+      end
+      xlim(ax, [0 Tk(end)]);
+      if p == 1, title(ax, names{n}); end
+      if n == 1, ylabel(ax, kinds(kd).ylabel{p}); end
     end
-    xlim(ax, [0 Tk(end)]);
-    if p == 1, title(ax, names{n}); end
-    if n == 1 && p == 1, ylabel(ax, 'Räntekurva f_r [%]'); end
-    if n == 1 && p == 2, ylabel(ax, 'Convenience yield f_q [%]'); end
   end
+  xlabel(tl, 'Löptid [år]');
+  lg = legend(h, {mth.name}, 'Orientation', 'horizontal');
+  lg.Layout.Tile = 'north';
+  exportgraphics(fig, fullfile(par.resultsDir, kinds(kd).file));
 end
-xlabel(tl, 'Löptid [år]');
-lg = legend(h, {mth.name}, 'Orientation', 'horizontal');
-lg.Layout.Tile = 'north';
-exportgraphics(fig, fullfile(par.resultsDir, 'fig9_methods_curves.png'));
 
 %% 10. Leave-one-out-fel för futures per löptid på testperioden (ekv 23)
 % Bara observationer som alla metoder har, så att metoderna jämförs på
