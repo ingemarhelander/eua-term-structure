@@ -10,7 +10,7 @@
 %          bootstrappade ur OIS och implicit yield qbar, ekv 18)
 %   fig10: leave-one-out-fel för futures per löptid på testperioden,
 %          RMSE och medelfel i ln F (ekv 23)
-%   fig11: leave-one-out-fel för OIS per löptid på testperioden,
+%   fig13: leave-one-out-fel för OIS per löptid på testperioden,
 %          RMSE och medelfel i ränta (ekv 20). Kräver errOis: runModel och
 %          runDisc beräknar det bara med par.looOis = true. Metoder utan
 %          OIS-fel hoppas över i figuren.
@@ -49,7 +49,7 @@ pick = arrayfun(@(d) find(data.dates >= d, 1), ...       % samma exempeldagar so
                 datetime({'2021-06-01', '2022-10-03', '2024-06-03', '2026-12-01'}));
 names = cellstr(string(data.dates(pick), 'yyyy-MM-dd'));
 
-%% 9 och 11. Kurvorna för exempeldagarna, en färg per metod
+%% 9, 11 och 12. Kurvorna för exempeldagarna, en färg per metod
 % Övre raden räntekurvan, nedre raden convenience yield. fig9 visar
 % terminsräntorna f_r och f_q, fig11 nollkupongräntorna R(T)/T och Q(T)/T
 % (int_0^T f / T, ingen spotjustering zS). Alla metoder har knutar i
@@ -170,7 +170,7 @@ for m = 1:nM
   fprintf('Totalt %-14s RMSE %5.1f   medel %5.1f\n', mth(m).name, 1e4*rmseTot(m), 1e4*biasTot(m));
 end
 
-%% 11. Leave-one-out-fel för OIS per löptid på testperioden (ekv 20)
+%% 13. Leave-one-out-fel för OIS per löptid på testperioden (ekv 20)
 % Räntekurvan utvärderas separat mot OIS-räntorna (rapport 4.6), eftersom
 % ett fel i R till stor del tas upp av Q och knappt syns i futurespriserna.
 % Felet är K - K*_{-i} i ränta. Kolumnerna i errOis följer data.ois.tenor,
@@ -212,7 +212,7 @@ keepO = nObsO > 0;
 labelsO = labelsO(keepO); rmseO = rmseO(keepO, :); biasO = biasO(keepO, :); nObsO = nObsO(keepO);
 plotLoo(labelsO, rmseO, biasO, rmseOTot, biasOTot, mth(mO), 'bp', ...
         ['Leave-one-out-fel för OIS per löptid, testperioden ' period], ...
-        fullfile(par.resultsDir, 'fig11_methods_loo_ois.png'));
+        fullfile(par.resultsDir, 'fig13_methods_loo_ois.png'));
 
 % Samma siffror som tabell
 fprintf('\nLeave-one-out-fel OIS, testperioden %s, bp\n', period);
@@ -228,7 +228,7 @@ for i = 1:numel(mO)
 end
 
 function plotLoo(labels, rmse, bias, rmseTot, biasTot, mth, yLab, ttlText, file)
-% Leave-one-out-fel per löptid (fig10, fig11): RMSE och medelfel, en stapel
+% Leave-one-out-fel per löptid (fig10, fig13): RMSE och medelfel, en stapel
 % per metod. rmse och bias är nLöptider x nMetoder i decimalform, ritas i bp.
 fig = newFigure(1200, 480);
 tl = tiledlayout(fig, 1, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
