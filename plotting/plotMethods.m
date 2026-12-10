@@ -14,6 +14,7 @@
 %          RMSE och medelfel i ränta (ekv 20). Kräver errOis: runModel och
 %          runDisc beräknar det bara med par.looOis = true. Metoder utan
 %          OIS-fel hoppas över i figuren.
+%   fig14: som fig12 men utan division med T, dvs R(T) och Q(T) - z_S
 % Ny metod: lägg till en rad i mth med
 % resultatfil, färg, en funktion som ger f(tau) och en som ger int_0^T f
 % ur en sparad kurva.
@@ -49,7 +50,7 @@ pick = arrayfun(@(d) find(data.dates >= d, 1), ...       % samma exempeldagar so
                 datetime({'2021-06-01', '2022-10-03', '2024-06-03', '2026-12-01'}));
 names = cellstr(string(data.dates(pick), 'yyyy-MM-dd'));
 
-%% 9, 11 och 12. Kurvorna för exempeldagarna, en färg per metod
+%% 9, 11, 12 och 14. Kurvorna för exempeldagarna, en färg per metod
 % Övre raden räntekurvan, nedre raden convenience yield. fig9 visar
 % terminsräntorna f_r och f_q, fig11 nollkupongräntorna R(T)/T och Q(T)/T
 % (int_0^T f / T, ingen spotjustering zS). Alla metoder har knutar i
@@ -61,18 +62,26 @@ names = cellstr(string(data.dates(pick), 'yyyy-MM-dd'));
 %   nedre raden: implicit yield qbar_j (ekv 18) vid futures förfall, med
 %     samma bootstrappade R. Kurvorna ritas här som (Q(T) - z_S)/T, det som
 %     anpassas mot qbar_j i steg 2 (ekv 19), så att jämförelsen stämmer.
+% fig14 är fig12 utan division med T: R(T) = -ln D(T) och Q(T) - z_S
+% (ränta·år, dimensionslöst). Bootstrap interpolerar R och Q linjärt, så
+% dess kurvor är raka mellan knutarna här, men nivån döljer skillnaderna
+% mellan metoderna. Som jämförelse till fig12.
 kinds = struct( ...
-  'file',   {'fig9_methods_curves.png', 'fig11_methods_zero.png', 'fig12_methods_zero_market.png'}, ...
+  'file',   {'fig9_methods_curves.png', 'fig11_methods_zero.png', ...
+             'fig12_methods_zero_market.png', 'fig14_methods_cum_market.png'}, ...
   'ylabel', {{'Räntekurva f_r [%]', 'Convenience yield f_q [%]'}, ...
              {'Nollkupongränta R(T)/T [%]', 'Medel Q(T)/T [%]'}, ...
-             {'Nollkupongränta R(T)/T [%]', '(Q(T) - z_S)/T [%]'}}, ...
-  'market', {false, false, true});
+             {'Nollkupongränta R(T)/T [%]', '(Q(T) - z_S)/T [%]'}, ...
+             {'R(T) [ränta·år]', 'Q(T) - z_S [ränta·år]'}}, ...
+  'market', {false, false, true, true}, ...
+  'cum',    {false, false, false, true});     % true: int_0^T f utan division med T
 for kd = 1:numel(kinds)
   if kinds(kd).market && isempty(iBoot), continue; end
   hMkt = gobjects(0);
   fig = newFigure(1400, 650);
   tl = tiledlayout(fig, 2, numel(pick), 'TileSpacing', 'compact', 'Padding', 'compact');
   h = gobjects(nM, 1);
+  if kinds(kd).cum, sc = 1; else, sc = 100; end          % ränta·år resp. procent
   for p = 1:2
     for n = 1:numel(pick)
       k = pick(n);
@@ -90,22 +99,24 @@ for kd = 1:numel(kinds)
         else
           I = mth(m).iEval(c, t);
           if kinds(kd).market && p == 2, I = I - res{m}.zS(k); end
-          y = I ./ t;
-          y(t == 0) = mth(m).fEval(c, 0);                  % gränsvärdet f(0)
-          if kinds(kd).market && p == 2, y(t == 0) = NaN; end   % zS/T -> oändligt
+          if kinds(kd).cum
+            y = I;
+          else
+            y = I ./ t;
+            y(t == 0) = mth(m).fEval(c, 0);                % gränsvärdet f(0)
+            if kinds(kd).market && p == 2, y(t == 0) = NaN; end   % zS/T -> oändligt
+          end
         end
-        h(m) = plot(ax, t, 100*y, 'Color', mth(m).color, 'LineWidth', 1.5);
+        h(m) = plot(ax, t, sc*y, 'Color', mth(m).color, 'LineWidth', 1.5);
         yr = [yr; y(t >= Tk(1))];                          %#ok<AGROW>
       end
       if kinds(kd).market                                 % marknadsobservationer
         cB = res{iBoot}.curveR{k};
-        if p == 1
-          yObs = mth(iBoot).iEval(cB, Tk) ./ Tk;
-        else
-          yObs = mth(iBoot).iEval(cB, Tk) ./ Tk - log(day.fut.F / day.S) ./ Tk;   % ekv 18
-        end
-        hMkt = plot(ax, Tk, 100*yObs, 'o', 'Color', 'k', 'MarkerFaceColor', 'w', 'MarkerSize', 4);
-        if p == 2                                          % zS/T blåser upp änden före första förfallet
+        yObs = mth(iBoot).iEval(cB, Tk);                   % R(T) bootstrappad ur OIS
+        if p == 2, yObs = yObs - log(day.fut.F / day.S); end   % Q(T_j), ekv 6 och 18
+        if ~kinds(kd).cum, yObs = yObs ./ Tk; end
+        hMkt = plot(ax, Tk, sc*yObs, 'o', 'Color', 'k', 'MarkerFaceColor', 'w', 'MarkerSize', 4);
+        if p == 2 && ~kinds(kd).cum                        % zS/T blåser upp änden före första förfallet
           yr = [yr; yObs];                                 %#ok<AGROW>
           lo = min(yr); hi = max(yr); pad = 0.1*(hi - lo);
           ylim(ax, 100*[lo - pad, hi + pad]);
