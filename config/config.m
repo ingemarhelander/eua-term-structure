@@ -44,4 +44,17 @@ par.looStep    = 10;       % var looStep:e träningsdag används (looOis är lå
 par.gridR      = 10.^(3:9);
 par.gridQ      = 10.^(0:8);
 par.gridS      = 10.^(-2:6);
+
+% Val av lambdaR och bandvikter oisWeights (tuneWeightsOis, leave-one-out på OIS)
+par.gridWR     = 10.^(4:0.1:6);          % lambdaR
+par.gridW      = 10.^(-1.5:0.25:1.5);    % w för alla band utom det sista (som är 1)
+
+% Släta viktprofiler för OIS (tuneWeightProfiles), profilerna står i skriptet
+par.gridPR     = 10.^(3:0.25:8);         % lambdaR
+par.looStepP   = 5;                      % var looStepP:e träningsdag (ca 20 min med 14 kärnor)
+
+% Val av lambdaQ, lambdaS och vikter för futures (tuneWeightsFut), profilerna står i skriptet
+par.gridFQ     = 10.^(0:0.25:6);         % lambdaQ
+par.gridFS     = 10.^(0:6);              % lambdaS
+par.looStepF   = 5;                      % var looStepF:e träningsdag
 end

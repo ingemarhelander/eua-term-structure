@@ -34,14 +34,16 @@ day = selectDay(data, k, par);
 Rfut = zeros(size(day.fut.T));
 if hasOis, Rfut = splineIntegral(curveR{k}.sp, day.fut.T) * curveR{k}.xi; end
 qbar = Rfut./day.fut.T - log(day.fut.F/day.S)./day.fut.T;   % ekv 18
-t = linspace(min(day.fut.T), max(day.fut.T), 300)';
-qModel = (splineIntegral(curveQ{k}.sp, t) * curveQ{k}.xi - zS(k)) ./ t;
+qbar = qbar + zS(k)./day.fut.T;                             % spotpris korrigerat, S*exp(z_S)
+t = linspace(0.01, max(day.fut.T), 300)';
+qModel = (splineIntegral(curveQ{k}.sp, t) * curveQ{k}.xi) ./ t;   % Q(tau)/tau
 fig = newFigure(1100, 420);
 subplot(1, 2, 1); hold on; box on; grid on;
 plot(t, 100*qModel, 'LineWidth', 1.5);
 plot(day.fut.T, 100*qbar, 'o');
-xlabel('Löptid [år]'); ylabel('%'); legend('modell', 'marknad (ekv 18)');
-title('Implicit yield');
+xlabel('Löptid [år]'); ylabel('%');
+legend('modell: Q(\tau)/\tau', 'marknad: ekv 18 med spotpris S e^{z_S}');
+title(sprintf('Implicit yield, z_S = %.1f bp', 1e4*zS(k)));
 subplot(1, 2, 2); box on; grid on;
 bar(day.fut.T, 1e4*err(k, day.fut.idx), 0.4);
 xlabel('Löptid [år]'); ylabel('bp av ln F'); title('Leave-one-out-fel');
@@ -147,13 +149,17 @@ for n = 1:numel(pick)
     title(sprintf('OIS: noterat mot modell, största fel %.2f bp', 1e4*max(abs(day.ois.K - Kmod))));
   end
 
-  subplot(2, 2, 4); hold on; box on; grid on;       % futures: implicit yield (ekv 18)
-  t = linspace(min(day.fut.T), max(day.fut.T), 300)';
-  plot(t, 100*(splineIntegral(curveQ{k}.sp, t) * curveQ{k}.xi - zS(k)) ./ t, 'LineWidth', 1.5);
-  plot(day.fut.T, 100*qbar, 'o');
+  % Futures: implicit yield (ekv 18) med spotpriset korrigerat för z_S, S*exp(z_S).
+  % Då ska punkterna jämföras med Q(tau)/tau, samma kurva som den streckade ovan,
+  % och avståndet är felet z_j. (Med noterat S vore modellen (Q - z_S)/T.)
+  subplot(2, 2, 4); hold on; box on; grid on;
+  t = linspace(0.01, max(curveQ{k}.sp.knots), 300)';
+  plot(t, 100*(splineIntegral(curveQ{k}.sp, t) * curveQ{k}.xi) ./ t, 'k--', 'LineWidth', 1.2);
+  plot(day.fut.T, 100*(qbar + zS(k)./day.fut.T), 'o');
   xlabel('Löptid [år]'); ylabel('%');
-  legend('modell: (Q(T) - z_S)/T', 'marknad: implicit yield (ekv 18)', 'Location', 'best');
-  title('Futures: implicit yield');
+  legend('modell: Q(\tau)/\tau (samma som streckad ovan)', ...
+         'marknad: ekv 18 med spotpris S e^{z_S}', 'Location', 'best');
+  title(sprintf('Futures: implicit yield, z_S = %.1f bp', 1e4*zS(k)));
   subtitle('Kurvan ska inte gå genom punkterna: \lambda_2 väger jämnhet mot brus');
   sgtitle(['Splinerna ' names{n}]);
   exportgraphics(fig, fullfile(par.resultsDir, ['fig6_splines_' names{n} '.png']));

@@ -1,4 +1,4 @@
-function data = loadData(futFile, oisFile, oisField)
+function data = loadData(futFile, oisFile, oisField, futFields)
 % LOADDATA Läser in Workspace-exporten (Excel) till en struct.
 %
 % futFile (EUA_Market_Data.xlsx):
@@ -18,6 +18,8 @@ function data = loadData(futFile, oisFile, oisField)
 %   futFile   sökväg till futures/spot-filen
 %   oisFile   sökväg till OIS-filen (valfri)
 %   oisField  fältnamn i OIS-blocken, t.ex. 'MID' (valfri, standard 'MID')
+%   futFields fler fält i futures-blocken, t.ex. {'ACVOL_UNS', 'BID', 'ASK'}
+%             (valfri). Hamnar i data.fut.extra.<fält>, K x nF som price.
 % Utdata:
 %   data.dates       K x 1 datetime, stigande
 %   data.spot        K x 1
@@ -79,6 +81,20 @@ data.spot = alignSeries(spot, dates);
 data.fut.price  = price(:, keep);
 data.fut.ric    = {fut(keep).ric};
 data.fut.expiry = expiry(keep);
+
+% Fler futuresfält (volym, bud/sälj), samma rader och kolumner som price
+if nargin >= 4 && ~isempty(futFields)
+  for f = cellstr(futFields)
+    ext = [];
+    for s = sheets(startsWith(sheets, 'Futures_'))'
+      ext = [ext, readBlocks(futFile, s, f{1})]; %#ok<AGROW>
+    end
+    [tf, loc] = ismember(data.fut.ric, {ext.ric});   % första förekomsten
+    X = nan(numel(dates), numel(data.fut.ric));
+    X(:, tf) = alignSeries(ext(loc(tf)), dates);
+    data.fut.extra.(matlab.lang.makeValidName(f{1})) = X;
+  end
+end
 data = orderfields(data);
 end
 
@@ -106,6 +122,7 @@ function X = alignSeries(s, dates)
 % Lägger serierna i en matris med en rad per datum i dates (NaN om saknas)
 X = nan(numel(dates), numel(s));
 for j = 1:numel(s)
+  if isempty(s(j).dates), continue; end        % blocket saknar giltiga värden
   [tf, loc] = ismember(s(j).dates, dates);
   X(loc(tf), j) = s(j).values(tf);
 end
