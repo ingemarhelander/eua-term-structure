@@ -6,6 +6,10 @@
 %   fig9:  f_r och f_q för exempeldagarna, en kurva per metod
 %   fig10: leave-one-out-fel för futures per löptid på testperioden,
 %          RMSE och medelfel i ln F (ekv 23)
+%   fig11: leave-one-out-fel för OIS per löptid på testperioden,
+%          RMSE och medelfel i ränta (ekv 20). Kräver errOis: runModel och
+%          runDisc beräknar det bara med par.looOis = true. Metoder utan
+%          OIS-fel hoppas över i figuren.
 % Ny metod: lägg till en rad i mth med
 % resultatfil, färg och en funktion som ger f(tau) ur en sparad kurva.
 
@@ -28,7 +32,8 @@ for m = 1:nM
   if ~isfile(f)
     error('plotMethods:file', '%s saknas. Kör runModel, runBootstrap och runDisc först.', f);
   end
-  res{m} = load(f, 'curveR', 'curveQ', 'err');
+  res{m} = load(f, 'curveR', 'curveQ', 'err', 'errOis');
+  if ~isfield(res{m}, 'errOis'), res{m}.errOis = []; end
 end
 
 pick = arrayfun(@(d) find(data.dates >= d, 1), ...       % samma exempeldagar som plotResults
@@ -91,23 +96,9 @@ period = sprintf('%s – %s', string(data.dates(find(test, 1)), 'yyyy-MM-dd'), .
 labels = compose('%g-%g år', edges(1:end-1)', edges(2:end)');
 keep = nObs > 0;                    % tomma band (längsta kontraktet lämnas aldrig ut)
 labels = labels(keep); rmse = rmse(keep, :); bias = bias(keep, :); nObs = nObs(keep);
-fig = newFigure(1200, 480);
-tl = tiledlayout(fig, 1, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
-vals = {rmse, bias};  tots = {rmseTot, biasTot};
-ttl = {'RMSE', 'Medelfel (marknad - modell)'};
-for p = 1:2
-  ax = nexttile(tl); hold(ax, 'on'); box(ax, 'on'); grid(ax, 'on');
-  hb = bar(ax, categorical(labels, labels), 1e4*vals{p}, 0.7, 'EdgeColor', 'none');
-  for m = 1:nM, hb(m).FaceColor = mth(m).color; end
-  ylabel(ax, 'bp av ln F');
-  title(ax, ttl{p});
-  txt = arrayfun(@(m) sprintf('%s %.1f bp', mth(m).name, 1e4*tots{p}(m)), 1:nM, 'UniformOutput', false);
-  subtitle(ax, ['Totalt: ' strjoin(txt, ', ')]);
-end
-lg = legend(hb, {mth.name}, 'Orientation', 'horizontal');
-lg.Layout.Tile = 'north';
-title(tl, ['Leave-one-out-fel för futures per löptid, testperioden ' period]);
-exportgraphics(fig, fullfile(par.resultsDir, 'fig10_methods_loo.png'));
+plotLoo(labels, rmse, bias, rmseTot, biasTot, mth, 'bp av ln F', ...
+        ['Leave-one-out-fel för futures per löptid, testperioden ' period], ...
+        fullfile(par.resultsDir, 'fig10_methods_loo.png'));
 
 % Samma siffror som tabell
 fprintf('Leave-one-out-fel futures, testperioden %s, bp av ln F\n', period);
@@ -120,6 +111,85 @@ end
 disp(tab);
 for m = 1:nM
   fprintf('Totalt %-14s RMSE %5.1f   medel %5.1f\n', mth(m).name, 1e4*rmseTot(m), 1e4*biasTot(m));
+end
+
+%% 11. Leave-one-out-fel för OIS per löptid på testperioden (ekv 20)
+% Räntekurvan utvärderas separat mot OIS-räntorna (rapport 4.6), eftersom
+% ett fel i R till stor del tas upp av Q och knappt syns i futurespriserna.
+% Felet är K - K*_{-i} i ränta. Kolumnerna i errOis följer data.ois.tenor,
+% en stapelgrupp per löptid. Första och sista OIS för dagen lämnas aldrig
+% ut, så de löptiderna saknas oftast. Som i fig10 används bara
+% observationer som alla metoder med OIS-fel har.
+hasO = arrayfun(@(m) ~isempty(res{m}.errOis) && any(~isnan(res{m}.errOis(test, :)), 'all'), 1:nM);
+if ~all(hasO)
+  warning('plotMethods:ois', ['Inga leave-one-out-fel för OIS på testperioden för: %s. ' ...
+          'Kör runModel/runDisc med par.looOis = true.'], strjoin({mth(~hasO).name}, ', '));
+end
+if ~any(hasO), return; end
+mO = find(hasO);
+
+% Löptiderna i stigande ordning, t.ex. 'EUREST18M=' -> 18M = 1,5 år
+tok = regexp(data.ois.tenor(:), '(\d+)([WMY])', 'tokens', 'once');
+unit = struct('W', 7/365, 'M', 1/12, 'Y', 1);
+yrs = cellfun(@(t) str2double(t{1}) * unit.(t{2}), tok);
+[~, ord] = sort(yrs);
+labelsO = cellfun(@(t) [t{1} t{2}], tok(ord), 'UniformOutput', false);
+
+okO = repmat(test, 1, numel(yrs));
+for m = mO, okO = okO & ~isnan(res{m}.errOis); end
+nT = numel(ord);
+rmseO = nan(nT, numel(mO)); biasO = rmseO; nObsO = zeros(nT, 1);
+for b = 1:nT
+  in = okO(:, ord(b));
+  nObsO(b) = nnz(in);
+  for i = 1:numel(mO)
+    e = res{mO(i)}.errOis(in, ord(b));
+    rmseO(b, i) = sqrt(mean(e.^2));
+    biasO(b, i) = mean(e);
+  end
+end
+rmseOTot = arrayfun(@(m) sqrt(mean(res{m}.errOis(okO).^2)), mO);
+biasOTot = arrayfun(@(m) mean(res{m}.errOis(okO)), mO);
+
+keepO = nObsO > 0;
+labelsO = labelsO(keepO); rmseO = rmseO(keepO, :); biasO = biasO(keepO, :); nObsO = nObsO(keepO);
+plotLoo(labelsO, rmseO, biasO, rmseOTot, biasOTot, mth(mO), 'bp', ...
+        ['Leave-one-out-fel för OIS per löptid, testperioden ' period], ...
+        fullfile(par.resultsDir, 'fig11_methods_loo_ois.png'));
+
+% Samma siffror som tabell
+fprintf('\nLeave-one-out-fel OIS, testperioden %s, bp\n', period);
+fprintf('(samma %d observationer för alla metoder)\n', nnz(okO));
+tab = table(string(labelsO), nObsO, 'VariableNames', {'löptid', 'n'});
+for i = 1:numel(mO)
+  tab.(['RMSE ' mth(mO(i)).name]) = round(1e4*rmseO(:, i), 2);
+  tab.(['medel ' mth(mO(i)).name]) = round(1e4*biasO(:, i), 2);
+end
+disp(tab);
+for i = 1:numel(mO)
+  fprintf('Totalt %-14s RMSE %5.2f   medel %5.2f\n', mth(mO(i)).name, 1e4*rmseOTot(i), 1e4*biasOTot(i));
+end
+
+function plotLoo(labels, rmse, bias, rmseTot, biasTot, mth, yLab, ttlText, file)
+% Leave-one-out-fel per löptid (fig10, fig11): RMSE och medelfel, en stapel
+% per metod. rmse och bias är nLöptider x nMetoder i decimalform, ritas i bp.
+fig = newFigure(1200, 480);
+tl = tiledlayout(fig, 1, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
+vals = {rmse, bias};  tots = {rmseTot, biasTot};
+ttl = {'RMSE', 'Medelfel (marknad - modell)'};
+for p = 1:2
+  ax = nexttile(tl); hold(ax, 'on'); box(ax, 'on'); grid(ax, 'on');
+  hb = bar(ax, categorical(labels, labels), 1e4*vals{p}, 0.7, 'EdgeColor', 'none');
+  for m = 1:numel(mth), hb(m).FaceColor = mth(m).color; end
+  ylabel(ax, yLab);
+  title(ax, ttl{p});
+  txt = arrayfun(@(m) sprintf('%s %.3g bp', mth(m).name, 1e4*tots{p}(m)), 1:numel(mth), 'UniformOutput', false);
+  subtitle(ax, ['Totalt: ' strjoin(txt, ', ')]);
+end
+lg = legend(hb, {mth.name}, 'Orientation', 'horizontal');
+lg.Layout.Tile = 'north';
+title(tl, ttlText);
+exportgraphics(fig, file);
 end
 
 function fig = newFigure(w, h)
