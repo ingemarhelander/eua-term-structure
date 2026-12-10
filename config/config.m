@@ -39,6 +39,9 @@ par.lambdaQ    = 1e3;      % lambda_2, vald med tuneLambda (RMSE futures 9,8 bp 
 par.lambdaS    = 1e4;      % vikt på spotfelet z_S, vald med tuneLambda (påverkar knappt)
 par.gQ         = [];       % vikt på f''^2
 
+% Utvärdering: Diebold-Mariano (runDM, rapport ekv 24-25)
+par.dmBands    = [0 1 3 5];    % löptidsband [år] för DM-testet (<1, 1-3, 3-5 år)
+
 % Val av straffvikter (tuneLambda, rapport 4.5)
 par.looStep    = 10;       % var looStep:e träningsdag används (looOis är långsam)
 par.gridR      = 10.^(3:9);
