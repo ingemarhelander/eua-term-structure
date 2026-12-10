@@ -16,6 +16,8 @@
 %   4. Perioder med förhöjt fel flera veckor i rad, och vilket kontrakt
 %      som bidrar mest
 %   5. Testperioden, övriga månader, löptid 3-5 år: detaljer per kontrakt
+%   6. Augustikontrakt: fel precis efter notering mot resten av livstiden
+%      (hypotes: nynoterade kontrakt är felprissatta de första veckorna)
 
 clearvars -except data; clc;
 root = fileparts(fileparts(mfilename('fullpath')));   % repots rot
@@ -36,6 +38,7 @@ dec = month(data.fut.expiry) == 12;              % 1 x nF, decemberkontrakt (mes
 yr = year(data.dates);                           % K x 1
 years = unique(yr);
 nY = numel(years);
+K = numel(data.dates);
 
 %% 1. RMSE i ln F [bp] per år och löptidsband, uppdelat på dec/övriga
 edges = [0 1 3 5 Inf];                           % bandgränser: <1, 1-3, 3-5, >=5 år
@@ -181,19 +184,75 @@ fprintf('\nPlatån 2025-07-01 - 2025-10-31: de 5 kontrakt med störst andel av k
 disp(tabPlateau);
 
 %% 5. Testperioden, övriga månader (ej december), löptid 3-5 år
+% contractBreakdown (lokal funktion, se filens slut) ger per kontrakt: n,
+% RMSE, medelfel och första/sista datum med fel, för en given K x nF-mask.
 in5 = test & ~dec & T >= 3 & T < 5;                    % K x nF
 hasErr5 = in5 & ~isnan(err);
-contractsInvolved = find(any(hasErr5, 1));
-nC5 = numel(contractsInvolved);
-n5 = nan(nC5, 1); rmse5 = nan(nC5, 1); bias5 = nan(nC5, 1);
-for i = 1:nC5
-  e = err(hasErr5(:, contractsInvolved(i)), contractsInvolved(i));
-  n5(i) = numel(e);
-  rmse5(i) = 1e4*sqrt(mean(e.^2));
-  bias5(i) = 1e4*mean(e);
-end
-tab5 = table(data.fut.ric(contractsInvolved)', n5, rmse5, bias5, ...
-  'VariableNames', {'kontrakt', 'n', 'RMSE_bp', 'medelfel_bp'});
+tab5 = contractBreakdown(hasErr5, data, err);
 fprintf('\nTestperioden, övriga månader (ej december), löptid 3-5 år: %d fel, %d kontrakt\n', ...
-        nnz(hasErr5), nC5);
+        nnz(hasErr5), height(tab5));
 disp(tab5);
+
+% Samma uppdelning för punkt 1-tabellens ovr_3_5-ruta (övriga, 3-5 år) år
+% 2022-2024, för att se vilka kontrakt som ligger bakom n=0-4 per år där.
+band35 = T >= 3 & T < 5;
+for y = [2022 2023 2024]
+  mask = band35 & ~dec & (yr == y) & ~isnan(err);
+  tabY = contractBreakdown(mask, data, err);
+  fprintf('\nÖvriga kontrakt, 3-5 år, %d (punkt 1, ovr_3_5): %d fel, %d kontrakt\n', y, nnz(mask), height(tabY));
+  disp(tabY);
+end
+
+%% 6. Augustikontrakt: fel precis efter notering mot resten av livstiden
+% Hypotes: nynoterade kontrakt är felprissatta de första veckorna. För varje
+% augustikontrakt (förfallmånad 8): första handelsdag med pris, och RMSE/
+% medelfel för felen under de första 20/60/120 handelsdagarna efter det,
+% jämfört med resten av kontraktets fel ("rest").
+windows = [20 60 120];
+augContracts = find(month(data.fut.expiry) == 8);
+rows = struct('kontrakt', {}, 'forsta_dag', {}, 'fonster_dagar', {}, ...
+  'n_fonster', {}, 'RMSE_fonster_bp', {}, 'medelfel_fonster_bp', {}, ...
+  'n_rest', {}, 'RMSE_rest_bp', {}, 'medelfel_rest_bp', {});
+for j = augContracts
+  k0 = find(~isnan(data.fut.price(:, j)), 1);          % första handelsdag med pris
+  if isempty(k0), continue; end
+  daysSince = (1:K)' - k0;                             % handelsdagar sedan första pris (0 = den dagen)
+  hasErrJ = ~isnan(err(:, j));
+  for w = windows
+    inWin  = hasErrJ & daysSince >= 0 & daysSince < w;
+    inRest = hasErrJ & daysSince >= w;
+    if ~any(inWin) && ~any(inRest), continue; end
+    eWin = err(inWin, j); eRest = err(inRest, j);
+    rows(end+1) = struct('kontrakt', data.fut.ric{j}, 'forsta_dag', data.dates(k0), ...     %#ok<AGROW>
+      'fonster_dagar', w, 'n_fonster', numel(eWin), ...
+      'RMSE_fonster_bp', 1e4*sqrt(mean(eWin.^2, 'omitnan')), ...
+      'medelfel_fonster_bp', 1e4*mean(eWin, 'omitnan'), ...
+      'n_rest', numel(eRest), 'RMSE_rest_bp', 1e4*sqrt(mean(eRest.^2, 'omitnan')), ...
+      'medelfel_rest_bp', 1e4*mean(eRest, 'omitnan'));
+  end
+end
+tab6 = struct2table(rows);
+fprintf('\nAugustikontrakt: fel de första 20/60/120 handelsdagarna efter första pris mot resten av livstiden\n');
+disp(tab6);
+
+function tab = contractBreakdown(mask, data, err)
+% CONTRACTBREAKDOWN Per kontrakt (kolumn i err som förekommer i mask):
+% antal fel, RMSE, medelfel samt första och sista datum med fel.
+% mask: K x nF logical, ska redan utesluta NaN i err.
+cols = find(any(mask, 1));
+n = numel(cols);
+nObs = nan(n, 1); rmse = nan(n, 1); bias = nan(n, 1);
+firstDate = NaT(n, 1); lastDate = NaT(n, 1);
+for i = 1:n
+  rows = mask(:, cols(i));
+  e = err(rows, cols(i));
+  nObs(i) = numel(e);
+  rmse(i) = 1e4*sqrt(mean(e.^2));
+  bias(i) = 1e4*mean(e);
+  d = data.dates(rows);
+  firstDate(i) = min(d);
+  lastDate(i) = max(d);
+end
+tab = table(data.fut.ric(cols)', nObs, rmse, bias, firstDate, lastDate, ...
+  'VariableNames', {'kontrakt', 'n', 'RMSE_bp', 'medelfel_bp', 'forsta_fel', 'sista_fel'});
+end
