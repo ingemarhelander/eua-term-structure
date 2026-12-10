@@ -1,0 +1,199 @@
+%% analyzeErrors.m - Undersöker leave-one-out-felet för futures (issue #14)
+% Leave-one-out-felet (runModel) är lägre på testperioden (2025-2026) än på
+% träningsperioden (2021-05 - 2024-12), 8,4 bp mot 14,7 bp. Skriptet
+% undersöker om det beror på marknadsoro under träningsperioden (2022-2023)
+% eller på fel i modellen/datan.
+%
+% Läser results/results.mat (från runModel) och data (via getData, som i
+% runModel). Ändrar inga befintliga filer, sparar bara nya figurer i
+% results/.
+%
+%   1. RMSE i ln F [bp] per år och löptidsband (<1, 1-3, 3-5 år),
+%      uppdelat på december- och övriga kontrakt
+%   2. Daglig RMSE mot 20-dagars volatilitet i ln S, och RMSE/volatilitet
+%      per år
+%   3. De 20 största felen, och de 10 kontrakt med högst RMSE totalt
+%   4. Perioder med förhöjt fel flera veckor i rad, och vilket kontrakt
+%      som bidrar mest
+%   5. Testperioden, övriga månader, löptid 3-5 år: detaljer per kontrakt
+
+clearvars -except data; clc;
+root = fileparts(fileparts(mfilename('fullpath')));   % repots rot
+addpath(fullfile(root, 'src'), fullfile(root, 'config'));
+par = config();
+if ~exist('data', 'var'), data = getData(par); end
+
+resFile = fullfile(par.resultsDir, 'results.mat');
+if ~isfile(resFile)
+  error('analyzeErrors:file', '%s saknas. Kör runModel.m först.', resFile);
+end
+res = load(resFile, 'err');
+err = res.err;                                  % K x nF, ln F, NaN utanför leave-one-out
+
+T = days(data.fut.expiry - data.dates) / 365;    % K x nF löptid [år] (broadcast, som i plotResults)
+test = data.dates > par.trainEnd;                % K x 1
+dec = month(data.fut.expiry) == 12;              % 1 x nF, decemberkontrakt (mest likvida)
+yr = year(data.dates);                           % K x 1
+years = unique(yr);
+nY = numel(years);
+
+%% 1. RMSE i ln F [bp] per år och löptidsband, uppdelat på dec/övriga
+edges = [0 1 3 5 Inf];                           % bandgränser: <1, 1-3, 3-5, >=5 år
+bandNames  = {'lt1', '1_3', '3_5', 'ge5'};       % kolumnnamn (giltiga MATLAB-namn)
+bandLabels = {'<1 år', '1-3 år', '3-5 år', '>=5 år'};   % för utskrift
+groups = struct('name', {'dec', 'ovr'}, 'label', {'december', 'övriga'}, 'mask', {dec, ~dec});
+
+cellStr = @(rmse, n) sprintf('%.1f (n=%d)', rmse, n);
+tab1 = table(years, 'VariableNames', {'ar'});
+for b = 1:numel(edges) - 1
+  inBand = T >= edges(b) & T < edges(b+1);       % K x nF
+  for g = 1:numel(groups)
+    vals = cell(nY, 1);
+    for y = 1:nY
+      e = err(inBand & (yr == years(y)) & groups(g).mask);
+      vals{y} = cellStr(1e4*sqrt(mean(e.^2, 'omitnan')), nnz(~isnan(e)));
+    end
+    tab1.([groups(g).name '_' bandNames{b}]) = vals;
+  end
+end
+fprintf('Leave-one-out-fel futures, RMSE i ln F [bp] per år och löptidsband (n = antal fel)\n');
+fprintf('Kolumner: %s_<band>/%s_<band>, band = %s\n', groups(1).name, groups(2).name, strjoin(bandLabels, ', '));
+disp(tab1);
+
+%% 2. Daglig RMSE mot 20-dagars volatilitet i ln S
+logRet = [NaN; diff(log(data.spot))];                 % K x 1, dagens avkastning (NaN första dagen)
+volDaily = movstd(logRet, [19 0], 'omitnan', 'Endpoints', 'fill');   % trailing 20-dagarsfönster
+volAnn = sqrt(252) * volDaily;                         % annualiserad, för tabellen
+rmseDaily = 1e4*sqrt(mean(err.^2, 2, 'omitnan'));      % K x 1, som fig4 i plotResults
+
+ok = ~isnan(rmseDaily) & ~isnan(volDaily);
+rho = corrcoef(rmseDaily(ok), volDaily(ok));
+rho = rho(1, 2);
+fprintf('\nKorrelation daglig RMSE (futures, loo) mot 20-dagars volatilitet i ln S: %.2f (n=%d dagar)\n', ...
+        rho, nnz(ok));
+
+fig = figure('Position', [100 100 1100 420]);
+try theme(fig, 'light'); catch, end
+subplot(1, 2, 1); hold on; box on; grid on;
+yyaxis left; plot(data.dates, rmseDaily); ylabel('RMSE futures [bp av ln F]');
+yyaxis right; plot(data.dates, 100*volAnn); ylabel('volatilitet, annualiserad [%]');
+title('Dagligt fel och volatilitet över tid');
+subplot(1, 2, 2); plot(100*volAnn(ok), rmseDaily(ok), '.'); box on; grid on;
+xlabel('volatilitet, annualiserad [%]'); ylabel('RMSE futures [bp av ln F]');
+title(sprintf('Korrelation = %.2f', rho));
+sgtitle('Dagligt leave-one-out-fel mot 20-dagars volatilitet i ln S');
+exportgraphics(fig, fullfile(par.resultsDir, 'fig15_err_vol.png'));
+
+% Per år: medel-RMSE och medel-volatilitet (annualiserad), samt kvoten
+tab2 = table(years, 'VariableNames', {'ar'});
+tab2.n           = arrayfun(@(y) nnz(yr == y & ok), years);
+tab2.RMSE_bp     = arrayfun(@(y) mean(rmseDaily(yr == y & ok)), years);
+tab2.vol_ann_pct = arrayfun(@(y) 100*mean(volAnn(yr == y & ok)), years);
+tab2.kvot        = tab2.RMSE_bp ./ tab2.vol_ann_pct;
+fprintf('\nDaglig RMSE och volatilitet (annualiserad) per år, med kvoten RMSE/volatilitet\n');
+disp(tab2);
+
+%% 3. De 20 största felen, och de 10 kontrakt med högst RMSE totalt
+nTop = 20;
+[~, idx] = sort(abs(err(:)), 'descend', 'MissingPlacement', 'last');
+idx = idx(1:nTop);                                     % linjära index i err (K x nF)
+[kTop, jTop] = ind2sub(size(err), idx);
+topErrors = table(data.dates(kTop), data.fut.ric(jTop)', T(idx), data.fut.price(idx), 1e4*err(idx), ...
+  'VariableNames', {'datum', 'kontrakt', 'loptid', 'pris', 'fel_bp'});
+fprintf('\nDe %d största leave-one-out-felen (futures, ln F)\n', nTop);
+disp(topErrors);
+
+nF = numel(data.fut.ric);
+nC = nan(nF, 1); rmseC = nan(nF, 1); biasC = nan(nF, 1);
+for j = 1:nF
+  e = err(:, j);
+  nC(j) = nnz(~isnan(e));
+  rmseC(j) = 1e4*sqrt(mean(e.^2, 'omitnan'));
+  biasC(j) = 1e4*mean(e, 'omitnan');
+end
+[~, ord] = sort(rmseC, 'descend', 'MissingPlacement', 'last');
+ord = ord(1:10);
+topContracts = table(data.fut.ric(ord)', nC(ord), rmseC(ord), biasC(ord), ...
+  'VariableNames', {'kontrakt', 'n', 'RMSE_bp', 'medelfel_bp'});
+fprintf('\nDe 10 kontrakt med högst RMSE totalt (leave-one-out, alla dagar)\n');
+disp(topContracts);
+
+%% 4. Perioder med förhöjt fel flera veckor i rad
+thresh = 1.5 * median(rmseDaily(~test), 'omitnan');   % tröskel ur träningsperiodens median
+minRun = 10;                                           % handelsdagar, ca 2 veckor
+elevated = rmseDaily > thresh;                         % NaN-dagar räknas aldrig som förhöjda
+
+d = diff([false; elevated; false]);                    % +1 vid start, -1 vid slut av varje löp
+starts = find(d == 1);
+ends   = find(d == -1) - 1;
+len    = ends - starts + 1;
+keep   = len >= minRun;
+starts = starts(keep); ends = ends(keep); len = len(keep);
+nP = numel(starts);
+
+topRic = cell(nP, 1); sharePct = nan(nP, 1); rmseWith = nan(nP, 1); rmseWithout = nan(nP, 1);
+for p = 1:nP
+  e = err(starts(p):ends(p), :);                       % dagarna i perioden, alla kontrakt
+  sqErrC = sum(e.^2, 1, 'omitnan');                     % kvadratfel per kontrakt
+  share = sqErrC / sum(sqErrC);
+  [maxShare, topJ] = max(share);
+  topRic{p} = data.fut.ric{topJ};
+  sharePct(p) = 100*maxShare;
+  rmseWith(p) = 1e4*sqrt(mean(e(:).^2, 'omitnan'));
+  eWithout = e(:, [1:topJ-1, topJ+1:nF]);
+  rmseWithout(p) = 1e4*sqrt(mean(eWithout(:).^2, 'omitnan'));
+end
+tab4 = table(data.dates(starts), data.dates(ends), len, topRic, sharePct, rmseWith, rmseWithout, ...
+  'VariableNames', {'start', 'slut', 'handelsdagar', 'kontrakt', 'andel_kvadratfel_pct', 'RMSE_med_bp', 'RMSE_utan_bp'});
+fprintf('\nPerioder med förhöjt fel (>= %d handelsdagar i rad över %.1f bp, 1,5x träningsmedian)\n', minRun, thresh);
+disp(tab4);
+
+fig = figure('Position', [100 100 1100 420]);
+try theme(fig, 'light'); catch, end
+hold on; box on; grid on;
+for p = 1:nP
+  xregion(data.dates(starts(p)), data.dates(ends(p)), 'FaceColor', [0.85 0.33 0.1], 'FaceAlpha', 0.15);
+end
+plot(data.dates, rmseDaily, 'Color', [0 0.45 0.74]);
+yline(thresh, '--', sprintf('1,5 x träningsmedian = %.1f bp', thresh));
+ylabel('RMSE futures [bp av ln F]');
+title(sprintf('Dagligt fel, perioder med förhöjt fel (>= %d handelsdagar i rad) markerade', minRun));
+exportgraphics(fig, fullfile(par.resultsDir, 'fig16_err_periods.png'));
+
+% Platån jul-okt 2025 låg strax under tröskeln ovan och kom inte med som
+% egen period, men syns i rmseDaily. Samma analys (andel av kvadratfelet,
+% RMSE med/utan) för de 5 mest bidragande kontrakten, med fast datumintervall.
+plateau = data.dates >= datetime(2025, 7, 1) & data.dates <= datetime(2025, 10, 31);
+ePl = err(plateau, :);
+sqErrPl = sum(ePl.^2, 1, 'omitnan');
+[~, ordPl] = sort(sqErrPl, 'descend');
+top5 = ordPl(1:5);
+rmseBasePl = 1e4*sqrt(mean(ePl(:).^2, 'omitnan'));
+rmseWithoutPl = nan(5, 1);
+for i = 1:5
+  j = top5(i);
+  eWithoutPl = ePl(:, [1:j-1, j+1:nF]);
+  rmseWithoutPl(i) = 1e4*sqrt(mean(eWithoutPl(:).^2, 'omitnan'));
+end
+tabPlateau = table(data.fut.ric(top5)', 100*sqErrPl(top5)'/sum(sqErrPl), repmat(rmseBasePl, 5, 1), rmseWithoutPl, ...
+  'VariableNames', {'kontrakt', 'andel_kvadratfel_pct', 'RMSE_med_bp', 'RMSE_utan_bp'});
+fprintf('\nPlatån 2025-07-01 - 2025-10-31: de 5 kontrakt med störst andel av kvadratfelet\n');
+disp(tabPlateau);
+
+%% 5. Testperioden, övriga månader (ej december), löptid 3-5 år
+in5 = test & ~dec & T >= 3 & T < 5;                    % K x nF
+hasErr5 = in5 & ~isnan(err);
+contractsInvolved = find(any(hasErr5, 1));
+nC5 = numel(contractsInvolved);
+n5 = nan(nC5, 1); rmse5 = nan(nC5, 1); bias5 = nan(nC5, 1);
+for i = 1:nC5
+  e = err(hasErr5(:, contractsInvolved(i)), contractsInvolved(i));
+  n5(i) = numel(e);
+  rmse5(i) = 1e4*sqrt(mean(e.^2));
+  bias5(i) = 1e4*mean(e);
+end
+tab5 = table(data.fut.ric(contractsInvolved)', n5, rmse5, bias5, ...
+  'VariableNames', {'kontrakt', 'n', 'RMSE_bp', 'medelfel_bp'});
+fprintf('\nTestperioden, övriga månader (ej december), löptid 3-5 år: %d fel, %d kontrakt\n', ...
+        nnz(hasErr5), nC5);
+disp(tab5);
