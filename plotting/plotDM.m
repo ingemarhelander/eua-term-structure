@@ -5,7 +5,7 @@
 % futures och (om den beräknades i runDM) OIS.
 %   fig15: kumulativ summa av d_t över testdagarna, en linje per
 %          jämförelse, en panel för futures och en för OIS om den finns.
-%          Ett stadigt fallande hopp betyder att splinen är bättre hela
+%          En stadigt fallande kurva betyder att splinen är bättre hela
 %          tiden, ett enstaka hopp att skillnaden kommer från enstaka
 %          dagar. Lodräta linjer vid decemberkontraktens förfallodagar
 %          visar om hopp hänger ihop med förfallen.
@@ -69,25 +69,39 @@ for pn = 1:numel(panels)
   title(ax, panels(pn).name);
   subtitle(ax, 'nedåt = splinen bättre');
 end
-title(tl, ['Diebold-Mariano: kumulativ förlustskillnad, testperioden ' period]);
+title(tl, 'Diebold–Mariano: kumulativ förlustskillnad');
+subtitle(tl, ['testperioden ' period]);
 exportgraphics(fig, fullfile(par.resultsDir, 'fig15_dm_cumulative.png'));
 
-%% 16 (valfri). Alfa per löptidsband, futures
-labels = cellstr(dm.fut.(cmp(1).name).band(1:end-1));          % utan "alla"
-alphaMat = nan(numel(labels), numel(cmp));
+%% 16 (valfri). Alfa per löptidsband, futures. Tomma band (ingen observation
+% i testperioden, t.ex. 5-8 år eftersom det längsta kontraktet aldrig
+% lämnas ut) ritas inte.
+nBand = numel(dm.bandEdges) - 1;
+alphaMat = nan(nBand, numel(cmp));
+daysMat = nan(nBand, numel(cmp));
 for c = 1:numel(cmp)
-  alphaMat(:, c) = dm.fut.(cmp(c).name).alpha(1:end-1);
+  alphaMat(:, c) = dm.fut.(cmp(c).name).alpha(1:nBand);
+  daysMat(:, c) = dm.fut.(cmp(c).name).days(1:nBand);
 end
+keep = ~all(daysMat == 0 | isnan(alphaMat), 2);
+alphaMat = alphaMat(keep, :);
+daysVal = max(daysMat(keep, :), [], 2, 'omitnan');
+edgesLo = dm.bandEdges(1:end-1)'; edgesLo = edgesLo(keep);
+edgesHi = dm.bandEdges(2:end)'; edgesHi = edgesHi(keep);
+bandLabels = arrayfun(@(lo, hi, n) sprintf('%s–%s år (n = %d)', ...
+  svNum(lo, '%g'), svNum(hi, '%g'), n), edgesLo, edgesHi, daysVal, 'UniformOutput', false);
+
 fig = newFigure(900, 420);
 ax = axes(fig); hold(ax, 'on'); box(ax, 'on'); grid(ax, 'on');
-hb = bar(ax, categorical(labels, labels), alphaMat, 0.7, 'EdgeColor', 'none');
+hb = bar(ax, categorical(bandLabels, bandLabels), alphaMat, 0.7, 'EdgeColor', 'none');
 for c = 1:numel(cmp), hb(c).FaceColor = cmp(c).color; end
 yline(ax, 0.5, '--', 'Color', [0.4 0.4 0.4]);                   % lika bra
 yline(ax, 0.05, ':', 'Color', [0.76 0.76 0.76]);
 yline(ax, 0.95, ':', 'Color', [0.76 0.76 0.76]);
 ylim(ax, [0 1]);
 ylabel(ax, 'α = P(spline bättre)');
-title(ax, ['Diebold-Mariano: α per löptidsband, futures, testperioden ' period]);
+title(ax, 'Diebold–Mariano: α per löptidsband, futures');
+subtitle(ax, ['testperioden ' period]);
 legend(hb, {cmp.name}, 'Location', 'best');
 exportgraphics(fig, fullfile(par.resultsDir, 'fig16_dm_alpha.png'));
 

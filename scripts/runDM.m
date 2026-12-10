@@ -63,11 +63,11 @@ for m = 1:numel(mth)
   fprintf('\n--- spline mot %s ---\n', mth(m).name);
   for per = periods'
     fprintf('%s (%s):\n', per{1}, periodStr(data.dates(per{2})));
-    [tab, d] = dmTable(errSpline(per{2}, :), errRefFut{m}(per{2}, :), Tfut(per{2}, :), par.dmBands, labels);
+    [tab, d, raw] = dmTable(errSpline(per{2}, :), errRefFut{m}(per{2}, :), Tfut(per{2}, :), par.dmBands, labels);
     disp(tab);
-    if strcmp(per{1}, 'test')                     % underlag till plotDM, se nedan
-      dmFut.(mth(m).name) = struct('d', d(:, end), 'band', tab.band, 'DM', tab.DM, ...
-        'alpha', tab.alpha, 'p', tab.p, 'days', tab.days, 'lag', tab.lag);
+    if strcmp(per{1}, 'test')                     % underlag till plotDM (oavrundat), se nedan
+      dmFut.(mth(m).name) = struct('d', d(:, end), 'band', raw.band, 'DM', raw.DM, ...
+        'alpha', raw.alpha, 'p', raw.p, 'days', raw.days, 'lag', raw.lag);
     end
   end
 end
@@ -100,11 +100,11 @@ if isfield(data, 'ois')
       fprintf('\n--- spline mot %s ---\n', mth(m).name);
       for per = periods'
         fprintf('%s (%s):\n', per{1}, periodStr(data.dates(per{2})));
-        [tab, d] = dmTable(errSplineOis(per{2}, :), errRefOis(per{2}, :), Tois, par.dmBands, labels);
+        [tab, d, raw] = dmTable(errSplineOis(per{2}, :), errRefOis(per{2}, :), Tois, par.dmBands, labels);
         disp(tab);
-        if strcmp(per{1}, 'test')                   % underlag till plotDM, se nedan
-          dmOis.(mth(m).name) = struct('d', d(:, end), 'band', tab.band, 'DM', tab.DM, ...
-            'alpha', tab.alpha, 'p', tab.p, 'days', tab.days, 'lag', tab.lag);
+        if strcmp(per{1}, 'test')                   % underlag till plotDM (oavrundat), se nedan
+          dmOis.(mth(m).name) = struct('d', d(:, end), 'band', raw.band, 'DM', raw.DM, ...
+            'alpha', raw.alpha, 'p', raw.p, 'days', raw.days, 'lag', raw.lag);
         end
       end
     end
@@ -145,13 +145,14 @@ switch tok{2}
 end
 end
 
-function [tab, d] = dmTable(errA, errB, T, bandEdges, labels)
+function [tab, d, raw] = dmTable(errA, errB, T, bandEdges, labels)
 % DMTABLE days (dagar i DM-testet), nObs, RMSE [bp] för båda metoderna och
 % Diebold-Mariano-test (DM, alpha, p, lag), en rad per löptidsband
 % (bandEdges) samt en rad "alla" (alla kontrakt/löptider, oavsett band).
 % alpha = P(spline bättre än referensmetoden), se dieboldMariano.
 % d (dagar x band, sista kolumnen "alla") är den dagliga förlustdifferensen,
-% till plotDM.
+% till plotDM. raw är samma band/days/DM/alpha/p/lag som tab, men
+% oavrundat (tab avrundas bara för utskriften), till dm.mat.
 d = [dmLossDiff(errA, errB, T, bandEdges), dmLossDiff(errA, errB, T, [0 inf])];
 nB = size(d, 2);
 rows = [labels(:); {'alla'}];
@@ -173,4 +174,5 @@ end
 tab = table(string(rows), daysV, nObs, round(rmseA, 1), round(rmseB, 1), round(DM, 2), ...
   round(alphaV, 3), round(pVal, 3), lagV, 'VariableNames', ...
   {'band', 'days', 'nObs', 'RMSE_spline_bp', 'RMSE_ref_bp', 'DM', 'alpha', 'p', 'lag'});
+raw = struct('band', string(rows), 'days', daysV, 'DM', DM, 'alpha', alphaV, 'p', pVal, 'lag', lagV);
 end
