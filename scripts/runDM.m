@@ -3,12 +3,12 @@
 % varje referensmetod (bootstrap, diskretiserad) är signifikant, med
 % Newey-West-skattade standardfel för autokorrelation mellan dagar
 % (dieboldMariano). Förlustdifferensen (kvadratiskt fel) räknas per dag och
-% löptidsband (dmLossDiff, par.dmBands, samma gränser som fig10/fig11 i
-% plotMethods). Bara observationer (dag, kontrakt/löptid) som alla tre
-% metoderna har värde för används, och hela dagar där steg 1 (räntekurvan)
-% inte löstes för någon av metoderna utesluts för alla metoder, så att
-% spline-mot-bootstrap och spline-mot-diskretiserad jämförs på exakt samma
-% underlag (som fig10/fig11).
+% löptidsband (dmLossDiff, par.dmBands, samma gränser som fig10 (futures)
+% och fig13 (OIS) i plotMethods). Bara observationer (dag, kontrakt/löptid)
+% som alla tre metoderna har värde för används, och hela dagar där steg 1
+% (räntekurvan) inte löstes för någon av metoderna utesluts för alla
+% metoder, så att spline-mot-bootstrap och spline-mot-diskretiserad
+% jämförs på exakt samma underlag (som fig10/fig13).
 %
 % Läser results.mat, results_boot.mat och results_disc.mat: kör runModel,
 % runBootstrap och runDisc först. OIS-delen (räntekurvan) kräver dessutom
@@ -16,6 +16,9 @@
 % (bootstrap har alltid OIS-leave-one-out); saknar diskretiserad metod
 % errOis jämförs spline och bootstrap på sin egen gemensamma mask i
 % stället. Kan köras från vilken mapp som helst.
+%
+% Sparar underlaget för plotDM (testdagarnas förlustskillnad d_t för bandet
+% "alla" samt DM-resultatet per band) i results/dm.mat.
 
 clearvars -except data; clc;
 root = fileparts(fileparts(mfilename('fullpath')));   % repots rot
@@ -55,11 +58,17 @@ for m = 1:numel(mth)
 end
 
 fprintf('\n=== Diebold-Mariano: futures leave-one-out ===\n');
+dmFut = struct();
 for m = 1:numel(mth)
   fprintf('\n--- spline mot %s ---\n', mth(m).name);
   for per = periods'
     fprintf('%s (%s):\n', per{1}, periodStr(data.dates(per{2})));
-    disp(dmTable(errSpline(per{2}, :), errRefFut{m}(per{2}, :), Tfut(per{2}, :), par.dmBands, labels));
+    [tab, d] = dmTable(errSpline(per{2}, :), errRefFut{m}(per{2}, :), Tfut(per{2}, :), par.dmBands, labels);
+    disp(tab);
+    if strcmp(per{1}, 'test')                     % underlag till plotDM, se nedan
+      dmFut.(mth(m).name) = struct('d', d(:, end), 'band', tab.band, 'DM', tab.DM, ...
+        'alpha', tab.alpha, 'p', tab.p, 'days', tab.days, 'lag', tab.lag);
+    end
   end
 end
 
@@ -71,6 +80,7 @@ if isfield(data, 'ois')
   if haveOis(1)
     Tois = cellfun(@tenorYears, data.ois.tenor);      % 1 x nO, konstant löptid per kolumn
     fprintf('\n=== Diebold-Mariano: OIS leave-one-out ===\n');
+    dmOis = struct();
     for m = 1:numel(mth)
       if ~haveOis(m+1)
         fprintf('\n--- spline mot %s: hoppas över (errOis saknas, kör med par.looOis = true) ---\n', mth(m).name);
@@ -90,13 +100,32 @@ if isfield(data, 'ois')
       fprintf('\n--- spline mot %s ---\n', mth(m).name);
       for per = periods'
         fprintf('%s (%s):\n', per{1}, periodStr(data.dates(per{2})));
-        disp(dmTable(errSplineOis(per{2}, :), errRefOis(per{2}, :), Tois, par.dmBands, labels));
+        [tab, d] = dmTable(errSplineOis(per{2}, :), errRefOis(per{2}, :), Tois, par.dmBands, labels);
+        disp(tab);
+        if strcmp(per{1}, 'test')                   % underlag till plotDM, se nedan
+          dmOis.(mth(m).name) = struct('d', d(:, end), 'band', tab.band, 'DM', tab.DM, ...
+            'alpha', tab.alpha, 'p', tab.p, 'days', tab.days, 'lag', tab.lag);
+        end
       end
     end
   else
     fprintf('\nOIS-delen hoppas över: errOis saknas för splinen (kör runModel med par.looOis = true).\n');
   end
 end
+
+%% Spara underlag för plotDM: d_t (band "alla") och DM-resultatet per band
+% och för "alla", på testperioden. OIS sparas bara om den beräknades ovan
+% (errOis kan saknas för splinen eller för den diskretiserade metoden).
+dates = data.dates(test);
+bandEdges = par.dmBands;
+fut = dmFut;
+if exist('dmOis', 'var') && ~isempty(fieldnames(dmOis))
+  ois = dmOis; %#ok<NASGU>
+  save(fullfile(par.resultsDir, 'dm.mat'), 'dates', 'bandEdges', 'fut', 'ois');
+else
+  save(fullfile(par.resultsDir, 'dm.mat'), 'dates', 'bandEdges', 'fut');
+end
+fprintf('\nSparat: %s\n', fullfile(par.resultsDir, 'dm.mat'));
 
 function s = periodStr(d)
 % En rad som "2025-01-02 - 2026-12-01" för rubriken, "inga dagar" om tomt
@@ -116,11 +145,13 @@ switch tok{2}
 end
 end
 
-function tab = dmTable(errA, errB, T, bandEdges, labels)
+function [tab, d] = dmTable(errA, errB, T, bandEdges, labels)
 % DMTABLE days (dagar i DM-testet), nObs, RMSE [bp] för båda metoderna och
 % Diebold-Mariano-test (DM, alpha, p, lag), en rad per löptidsband
 % (bandEdges) samt en rad "alla" (alla kontrakt/löptider, oavsett band).
 % alpha = P(spline bättre än referensmetoden), se dieboldMariano.
+% d (dagar x band, sista kolumnen "alla") är den dagliga förlustdifferensen,
+% till plotDM.
 d = [dmLossDiff(errA, errB, T, bandEdges), dmLossDiff(errA, errB, T, [0 inf])];
 nB = size(d, 2);
 rows = [labels(:); {'alla'}];
