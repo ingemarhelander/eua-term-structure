@@ -6,6 +6,8 @@
 %   fig9:  f_r och f_q för exempeldagarna, en kurva per metod
 %   fig11: nollkupongräntorna R(T)/T och Q(T)/T för exempeldagarna,
 %          dvs medelvärdet av f_r resp. f_q från 0 till T
+%   fig12: som fig11 men med marknadsobservationerna (nollkupongräntor
+%          bootstrappade ur OIS och implicit yield qbar, ekv 18)
 %   fig10: leave-one-out-fel för futures per löptid på testperioden,
 %          RMSE och medelfel i ln F (ekv 23)
 %   fig11: leave-one-out-fel för OIS per löptid på testperioden,
@@ -36,9 +38,12 @@ for m = 1:nM
   if ~isfile(f)
     error('plotMethods:file', '%s saknas. Kör runModel, runBootstrap och runDisc först.', f);
   end
-  res{m} = load(f, 'curveR', 'curveQ', 'err', 'errOis');
+  vars = intersect({'curveR', 'curveQ', 'err', 'errOis', 'zS'}, who('-file', f));
+  res{m} = load(f, vars{:});
   if ~isfield(res{m}, 'errOis'), res{m}.errOis = []; end
+  if ~isfield(res{m}, 'zS'), res{m}.zS = zeros(numel(data.dates), 1); end  % bootstrap: exakt
 end
+iBoot = find(strcmp({mth.name}, 'bootstrap'));            % marknadens nollkupongräntor (fig12)
 
 pick = arrayfun(@(d) find(data.dates >= d, 1), ...       % samma exempeldagar som plotResults
                 datetime({'2021-06-01', '2022-10-03', '2024-06-03', '2026-12-01'}));
@@ -50,11 +55,21 @@ names = cellstr(string(data.dates(pick), 'yyyy-MM-dd'));
 % (int_0^T f / T, ingen spotjustering zS). Alla metoder har knutar i
 % instrumentens förfall. Kurvan beräknas även strax före varje knut, så att
 % hopp i f ritas lodrätt.
+% fig12 är fig11 med marknadsobservationerna inlagda:
+%   övre raden: marknadens nollkupongränta R(T_i)/T_i vid OIS-förfallen,
+%     bootstrappad ur OIS (OIS-noteringarna är par-räntor, inte nollkupong)
+%   nedre raden: implicit yield qbar_j (ekv 18) vid futures förfall, med
+%     samma bootstrappade R. Kurvorna ritas här som (Q(T) - z_S)/T, det som
+%     anpassas mot qbar_j i steg 2 (ekv 19), så att jämförelsen stämmer.
 kinds = struct( ...
-  'file',   {'fig9_methods_curves.png', 'fig11_methods_zero.png'}, ...
+  'file',   {'fig9_methods_curves.png', 'fig11_methods_zero.png', 'fig12_methods_zero_market.png'}, ...
   'ylabel', {{'Räntekurva f_r [%]', 'Convenience yield f_q [%]'}, ...
-             {'Nollkupongränta R(T)/T [%]', 'Medel Q(T)/T [%]'}});
+             {'Nollkupongränta R(T)/T [%]', 'Medel Q(T)/T [%]'}, ...
+             {'Nollkupongränta R(T)/T [%]', '(Q(T) - z_S)/T [%]'}}, ...
+  'market', {false, false, true});
 for kd = 1:numel(kinds)
+  if kinds(kd).market && isempty(iBoot), continue; end
+  hMkt = gobjects(0);
   fig = newFigure(1400, 650);
   tl = tiledlayout(fig, 2, numel(pick), 'TileSpacing', 'compact', 'Padding', 'compact');
   h = gobjects(nM, 1);
@@ -66,16 +81,35 @@ for kd = 1:numel(kinds)
       t = unique([linspace(0, Tk(end), 1000)'; Tk; Tk - 1e-9]);
       ax = nexttile(tl); hold(ax, 'on'); box(ax, 'on'); grid(ax, 'on');
       yline(ax, 0, 'Color', [0.76 0.76 0.76]);            % nollinje
+      yr = 0;                                              % y-värden för axelgränserna (fig12)
       for m = nM:-1:1                                      % splinen överst
         if p == 1, c = res{m}.curveR{k}; else, c = res{m}.curveQ{k}; end
         if isempty(c), continue; end
         if kd == 1
           y = mth(m).fEval(c, t);
         else
-          y = mth(m).iEval(c, t) ./ t;
+          I = mth(m).iEval(c, t);
+          if kinds(kd).market && p == 2, I = I - res{m}.zS(k); end
+          y = I ./ t;
           y(t == 0) = mth(m).fEval(c, 0);                  % gränsvärdet f(0)
+          if kinds(kd).market && p == 2, y(t == 0) = NaN; end   % zS/T -> oändligt
         end
         h(m) = plot(ax, t, 100*y, 'Color', mth(m).color, 'LineWidth', 1.5);
+        yr = [yr; y(t >= Tk(1))];                          %#ok<AGROW>
+      end
+      if kinds(kd).market                                 % marknadsobservationer
+        cB = res{iBoot}.curveR{k};
+        if p == 1
+          yObs = mth(iBoot).iEval(cB, Tk) ./ Tk;
+        else
+          yObs = mth(iBoot).iEval(cB, Tk) ./ Tk - log(day.fut.F / day.S) ./ Tk;   % ekv 18
+        end
+        hMkt = plot(ax, Tk, 100*yObs, 'o', 'Color', 'k', 'MarkerFaceColor', 'w', 'MarkerSize', 4);
+        if p == 2                                          % zS/T blåser upp änden före första förfallet
+          yr = [yr; yObs];                                 %#ok<AGROW>
+          lo = min(yr); hi = max(yr); pad = 0.1*(hi - lo);
+          ylim(ax, 100*[lo - pad, hi + pad]);
+        end
       end
       xlim(ax, [0 Tk(end)]);
       if p == 1, title(ax, names{n}); end
@@ -83,7 +117,12 @@ for kd = 1:numel(kinds)
     end
   end
   xlabel(tl, 'Löptid [år]');
-  lg = legend(h, {mth.name}, 'Orientation', 'horizontal');
+  if isempty(hMkt)
+    lg = legend(h, {mth.name}, 'Orientation', 'horizontal');
+  else
+    lg = legend([h; hMkt], [{mth.name}, {'marknad (R bootstrappad ur OIS, implicit yield ekv 18)'}], ...
+                'Orientation', 'horizontal');
+  end
   lg.Layout.Tile = 'north';
   exportgraphics(fig, fullfile(par.resultsDir, kinds(kd).file));
 end
