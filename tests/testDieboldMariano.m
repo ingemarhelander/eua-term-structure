@@ -1,6 +1,6 @@
 function tests = testDieboldMariano
-% Tester för utvärderingen (issue #10, rapport ekv 24-25): dmLossDiff och
-% dieboldMariano.
+% Tester för utvärderingen (issue #10, rapport 3.7, ekv 24): dmLossDiff
+% och dieboldMariano.
 tests = functiontests(localfunctions);
 end
 
@@ -32,13 +32,18 @@ end
 
 function testExactConstant(tc)
 % Konstant, brusfri förlustdifferens: variansen är (bortsett från
-% flyttalsavrundning) 0, så DM blir extremt stor och maximalt signifikant,
-% i stället för division med 0/0.
-dm = dieboldMariano(5e-4 * ones(50, 1));
+% flyttalsavrundning) 0, så DM blir extremt stor, och alpha/p mättas vid
+% 0 eller 1 (beroende på tecknet) i stället för division med 0/0.
+dm = dieboldMariano(5e-4 * ones(50, 1));          % A sämre (dBar > 0)
 verifyEqual(tc, dm.n, 50);
 verifyEqual(tc, dm.dBar, 5e-4, 'AbsTol', 1e-15);
 verifyGreaterThan(tc, abs(dm.DM), 1e6);
+verifyEqual(tc, dm.alpha, 0);
 verifyEqual(tc, dm.p, 0);
+
+dm2 = dieboldMariano(-5e-4 * ones(50, 1));        % A bättre (dBar < 0)
+verifyEqual(tc, dm2.alpha, 1);
+verifyEqual(tc, dm2.p, 0);
 end
 
 function testZeroVarianceZeroMean(tc)
@@ -46,6 +51,7 @@ function testZeroVarianceZeroMean(tc)
 dm = dieboldMariano(zeros(20, 1));
 verifyEqual(tc, dm.dBar, 0);
 verifyTrue(tc, isnan(dm.DM));
+verifyTrue(tc, isnan(dm.alpha));
 verifyTrue(tc, isnan(dm.p));
 end
 
@@ -75,6 +81,48 @@ for t = 2:n, d(t) = phi*d(t-1) + randn; end
 dm = dieboldMariano(d);
 naiveSe = std(d) / sqrt(n);
 verifyGreaterThan(tc, dm.se, naiveSe);
+end
+
+function testFormulaByHand(tc)
+% Räknar ekv (24) för hand på d = [1;3;2;5;4;6], n = 6:
+%   lag L = floor(4*(6/100)^(2/9)) = 2
+%   dBar = 21/6 = 3.5, x = d - dBar = [-2.5 -0.5 -1.5 1.5 0.5 2.5]
+%   gamma_0 = sum(x.^2)/6     = 17.5/6  = 35/12
+%   gamma_1 = sum(x(2:6).*x(1:5))/6 = 1.75/6 = 7/24
+%   gamma_2 = sum(x(3:6).*x(1:4))/6 = 6/6    = 1
+%   w_1 = 1 - 1/3 = 2/3, w_2 = 1 - 2/3 = 1/3
+%   sigma2 = gamma_0 + 2*w_1*gamma_1 + 2*w_2*gamma_2 = 143/36
+%   se = sqrt(sigma2/6), DM = dBar/se, alpha = 0.5*erfc(DM/sqrt(2)),
+%   p = erfc(abs(DM)/sqrt(2))
+d = [1; 3; 2; 5; 4; 6];
+dm = dieboldMariano(d);
+
+lag = floor(4*(6/100)^(2/9));
+dBar = 21/6;
+sigma2 = 35/12 + 2*(2/3)*(7/24) + 2*(1/3)*1;
+se = sqrt(sigma2/6);
+DM = dBar/se;
+alpha = 0.5*erfc(DM/sqrt(2));
+p = erfc(abs(DM)/sqrt(2));
+
+verifyEqual(tc, dm.n, 6);
+verifyEqual(tc, dm.lag, lag);
+verifyEqual(tc, dm.dBar, dBar, 'AbsTol', 1e-12);
+verifyEqual(tc, dm.se, se, 'AbsTol', 1e-12);
+verifyEqual(tc, dm.DM, DM, 'AbsTol', 1e-12);
+verifyEqual(tc, dm.alpha, alpha, 'AbsTol', 1e-12);
+verifyEqual(tc, dm.p, p, 'AbsTol', 1e-12);
+end
+
+function testSymmetry(tc)
+% Byter man plats på A och B (d -> -d) ska alpha_AB + alpha_BA = 1 och
+% p_AB = p_BA, oavsett förlustdifferensens värden.
+rng(3);
+d = 1e-3*randn(50, 1) + 2e-4;
+dmAB = dieboldMariano(d);
+dmBA = dieboldMariano(-d);
+verifyEqual(tc, dmAB.alpha + dmBA.alpha, 1, 'AbsTol', 1e-12);
+verifyEqual(tc, dmAB.p, dmBA.p, 'AbsTol', 1e-12);
 end
 
 function testSignDetectsBetterMethod(tc)
