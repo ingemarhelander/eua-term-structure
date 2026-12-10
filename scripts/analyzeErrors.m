@@ -203,19 +203,24 @@ for y = [2022 2023 2024]
   disp(tabY);
 end
 
-%% 6. Augustikontrakt: fel precis efter notering mot resten av livstiden
-% Hypotes: nynoterade kontrakt är felprissatta de första veckorna. För varje
-% augustikontrakt (förfallmånad 8): första handelsdag med pris, och RMSE/
-% medelfel för felen under de första 20/60/120 handelsdagarna efter det,
-% jämfört med resten av kontraktets fel ("rest").
+%% 6. Nynoterade kontrakt: fel precis efter notering mot resten av livstiden
+% Hypotes: nynoterade kontrakt är felprissatta de första veckorna, inte bara
+% augustikontrakten (2022 syns effekten i stället i H5). Tar med alla
+% kontrakt vars första pris kommer efter 2021-06-01 (så att serien har en
+% "notering" att mäta från) och som har minst 1 år kvar till förfall vid
+% första pris (så att korta månadskontrakt nära förfall inte kommer med).
+% Per kontrakt: första handelsdag med pris, och RMSE/medelfel för felen
+% under de första 20/60/120 handelsdagarna efter det, jämfört med resten av
+% kontraktets fel ("rest"). Sedan en sammanfattning per förfallomånad.
 windows = [20 60 120];
-augContracts = find(month(data.fut.expiry) == 8);
-rows = struct('kontrakt', {}, 'forsta_dag', {}, 'fonster_dagar', {}, ...
+monthNames = {'jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'};
+rows = struct('kontrakt', {}, 'forfallomanad', {}, 'forsta_dag', {}, 'fonster_dagar', {}, ...
   'n_fonster', {}, 'RMSE_fonster_bp', {}, 'medelfel_fonster_bp', {}, ...
   'n_rest', {}, 'RMSE_rest_bp', {}, 'medelfel_rest_bp', {});
-for j = augContracts
+for j = 1:nF
   k0 = find(~isnan(data.fut.price(:, j)), 1);          % första handelsdag med pris
-  if isempty(k0), continue; end
+  if isempty(k0) || data.dates(k0) <= datetime(2021, 6, 1), continue; end
+  if days(data.fut.expiry(j) - data.dates(k0)) / 365 < 1, continue; end   % minst 1 år kvar
   daysSince = (1:K)' - k0;                             % handelsdagar sedan första pris (0 = den dagen)
   hasErrJ = ~isnan(err(:, j));
   for w = windows
@@ -223,8 +228,8 @@ for j = augContracts
     inRest = hasErrJ & daysSince >= w;
     if ~any(inWin) && ~any(inRest), continue; end
     eWin = err(inWin, j); eRest = err(inRest, j);
-    rows(end+1) = struct('kontrakt', data.fut.ric{j}, 'forsta_dag', data.dates(k0), ...     %#ok<AGROW>
-      'fonster_dagar', w, 'n_fonster', numel(eWin), ...
+    rows(end+1) = struct('kontrakt', data.fut.ric{j}, 'forfallomanad', month(data.fut.expiry(j)), ...   %#ok<AGROW>
+      'forsta_dag', data.dates(k0), 'fonster_dagar', w, 'n_fonster', numel(eWin), ...
       'RMSE_fonster_bp', 1e4*sqrt(mean(eWin.^2, 'omitnan')), ...
       'medelfel_fonster_bp', 1e4*mean(eWin, 'omitnan'), ...
       'n_rest', numel(eRest), 'RMSE_rest_bp', 1e4*sqrt(mean(eRest.^2, 'omitnan')), ...
@@ -232,8 +237,21 @@ for j = augContracts
   end
 end
 tab6 = struct2table(rows);
-fprintf('\nAugustikontrakt: fel de första 20/60/120 handelsdagarna efter första pris mot resten av livstiden\n');
+fprintf('\nNynoterade kontrakt (första pris efter 2021-06-01, >= 1 år kvar då): fel de första\n');
+fprintf('20/60/120 handelsdagarna efter första pris mot resten av livstiden\n');
 disp(tab6);
+
+% Sammanfattning per förfallomånad, fönster = 20 dagar: medel-RMSE över
+% kontrakten i den månaden, fönster mot resten
+sel = tab6.fonster_dagar == 20;
+months = unique(tab6.forfallomanad(sel));
+nKontrakt = arrayfun(@(m) nnz(sel & tab6.forfallomanad == m), months);
+rmseFonster = arrayfun(@(m) mean(tab6.RMSE_fonster_bp(sel & tab6.forfallomanad == m)), months);
+rmseRest = arrayfun(@(m) mean(tab6.RMSE_rest_bp(sel & tab6.forfallomanad == m)), months);
+tab6Month = table(string(monthNames(months))', nKontrakt, rmseFonster, rmseRest, ...
+  'VariableNames', {'forfallomanad', 'n_kontrakt', 'RMSE_fonster20_bp_medel', 'RMSE_rest_bp_medel'});
+fprintf('\nSammanfattning per förfallomånad (fönster 20 dagar), medel-RMSE över kontrakten\n');
+disp(tab6Month);
 
 function tab = contractBreakdown(mask, data, err)
 % CONTRACTBREAKDOWN Per kontrakt (kolumn i err som förekommer i mask):
