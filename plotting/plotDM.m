@@ -15,8 +15,8 @@
 %          löptidsband för futures, en stapel per jämförelse (valfri).
 %   fig33: splinens fördel i prissteg (0,01 €/t, -impTicks, positiv =
 %          splinen bättre) per löptidsband och för "alla", futures, med
-%          95 %-intervall och α per stapel. Högeraxeln visar samma skala
-%          i € per kontrakt. Kräver impEurLo/impEurHi i dm.mat (runDM).
+%          α per stapel; staplar med 0,05 < α < 0,95 ritas ljusare.
+%          Högeraxeln visar samma skala i € per kontrakt.
 % Kan köras från vilken mapp som helst.
 
 clearvars -except data; clc;
@@ -115,53 +115,62 @@ subtitle(ax, ['testperioden ' period]);
 legend(hb, {cmp.name}, 'Location', 'best');
 exportgraphics(fig, fullfile(par.resultsDir, 'fig16_dm_alpha.png'));
 
-%% 33. Splinens fördel i prissteg per löptidsband, futures, med 95 %-intervall
+%% 33. Splinens fördel i prissteg per löptidsband, futures
 % Samma band som fig16 (bara band med observationer) plus "alla" sist,
 % avskild med lite mellanrum. Fördel = -imp, så att positivt betyder att
-% splinen är bättre; intervallets ändpunkter byter plats av samma skäl.
-if all(arrayfun(@(c) isfield(dm.fut.(c.name), 'impEurLo'), cmp))
+% splinen är bättre. Staplar med 0,05 < α < 0,95 (ej signifikanta) ritas
+% ljusare, med tunn kantlinje i samma färg.
+% Inga felstaplar: intervallet för d̄ räknas om till prissteg med
+% dmImprovement, sign(x)*sqrt(|x|), som är brant nära noll. Ett intervall
+% för d̄ som korsar noll blir därför brett och skevt i prissteg och ger en
+% missvisande bild av osäkerheten; signifikansen visas i stället med α och
+% stapelns ljushet. Intervallen finns kvar i dm.mat (impEurLo, impEurHi).
+if all(arrayfun(@(c) isfield(dm.fut.(c.name), 'impEurT'), cmp))
   tick = 0.01;                                     % €/t per prissteg (ICE)
   rowsKeep = [find(keep); nBand + 1];              % band med data, sedan "alla"
   nRow = numel(rowsKeep);
-  adv = nan(nRow, numel(cmp)); advLo = adv; advHi = adv; alphaBar = adv;
+  adv = nan(nRow, numel(cmp)); alphaBar = adv;
   for c = 1:numel(cmp)
     r = dm.fut.(cmp(c).name);
     adv(:, c)      = -r.impEurT(rowsKeep) / tick;
-    advLo(:, c)    = -r.impEurHi(rowsKeep) / tick;
-    advHi(:, c)    = -r.impEurLo(rowsKeep) / tick;
     alphaBar(:, c) = r.alpha(rowsKeep);
   end
   daysAll = max(arrayfun(@(c) dm.fut.(c.name).days(end), cmp));
   rowLabels = [bandLabels; {sprintf('alla (n = %d)', daysAll)}];
   x = [1:nRow-1, nRow + 0.5];                      % mellanrum före "alla"
 
+  % Två grupperade serier med samma form (samma stapelpositioner): de
+  % signifikanta staplarna och de övriga, NaN där stapeln hör till den andra
+  notSig = alphaBar > 0.05 & alphaBar < 0.95;
+  advSig = adv; advSig(notSig) = NaN;
+  advNs = adv; advNs(~notSig) = NaN;
+
   fig = newFigure(1000, 480);
   ax = axes(fig); hold(ax, 'on'); box(ax, 'on'); grid(ax, 'on');
-  hb = bar(ax, x, adv, 0.8, 'EdgeColor', 'none');
+  hb = bar(ax, x, advSig, 0.8, 'EdgeColor', 'none');
+  hbNs = bar(ax, x, advNs, 0.8, 'FaceAlpha', 0.35, 'LineWidth', 0.5);
   for c = 1:numel(cmp)
     hb(c).FaceColor = cmp(c).color;
-    xc = hb(c).XEndPoints;
-    errorbar(ax, xc, adv(:, c), adv(:, c) - advLo(:, c), advHi(:, c) - adv(:, c), ...
-      'LineStyle', 'none', 'Color', [0.25 0.25 0.25], 'LineWidth', 1, 'CapSize', 4);
+    hbNs(c).FaceColor = cmp(c).color; hbNs(c).EdgeColor = cmp(c).color;
   end
   yline(ax, 0, 'Color', [0.3 0.3 0.3]);
   xline(ax, nRow - 0.25, ':', 'Color', [0.6 0.6 0.6]);   % skiljer banden från "alla"
 
-  % y-gränser som rymmer intervallen och α-texten, alltid med nollan
-  lo = min([advLo(:); 0]); hi = max([advHi(:); 0]);
+  % y-gränser som rymmer staplarna och α-texten, alltid med nollan
+  lo = min([adv(:); 0]); hi = max([adv(:); 0]);
   pad = 0.15 * max(hi - lo, eps);
   yl = [lo - (lo < 0)*pad, hi + pad];
   ylim(ax, yl);
   off = 0.02 * diff(yl);
+  xc = vertcat(hb.XEndPoints)';                    % nRow x jämförelse
   for c = 1:numel(cmp)
-    xc = hb(c).XEndPoints;
     for i = 1:nRow
       if isnan(adv(i, c)) || isnan(alphaBar(i, c)), continue; end
       if adv(i, c) >= 0
-        text(ax, xc(i), advHi(i, c) + off, svNum(alphaBar(i, c), '%.2f'), ...
+        text(ax, xc(i, c), adv(i, c) + off, alphaLabel(alphaBar(i, c)), ...
           'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom', 'FontSize', 8);
       else
-        text(ax, xc(i), advLo(i, c) - off, svNum(alphaBar(i, c), '%.2f'), ...
+        text(ax, xc(i, c), adv(i, c) - off, alphaLabel(alphaBar(i, c)), ...
           'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', 'FontSize', 8);
       end
     end
@@ -169,20 +178,34 @@ if all(arrayfun(@(c) isfield(dm.fut.(c.name), 'impEurLo'), cmp))
 
   xticks(ax, x); xticklabels(ax, rowLabels);
   xlim(ax, [x(1) - 0.6, x(end) + 0.6]);
-  ylabel(ax, {'Splinens fördel [prissteg, 0,01 €/t]', '↑ splinen bättre, ↓ referensmetoden bättre'});
+  ylabel(ax, {'Splinens fördel [prissteg]', '↑ splinen bättre, ↓ referensmetoden bättre'});
   title(ax, 'Splinens fördel i prissteg per löptidsband');
-  subtitle(ax, sprintf('futures, testperioden %s; 95 %%-intervall, α = P(spline bättre) vid staplarna', period));
-  legend(hb, {cmp.name}, 'Location', 'best');
+  subtitle(ax, ['futures, testperioden ' period]);
+  gray = [0.5 0.5 0.5];                            % legendpost för ej signifikanta staplar
+  hNs = patch(ax, NaN, NaN, gray, 'FaceAlpha', 0.35, 'EdgeColor', gray, 'LineWidth', 0.5);
+  legend([hb, hNs], [{cmp.name}, {'ej signifikant (0,05 < α < 0,95)'}], ...
+    'Location', 'northwest');                      % 'best' kan täcka α-texten
 
   % Högeraxel med samma skala i € per kontrakt (1 prissteg = tick * contractSize €)
   yyaxis(ax, 'right');
   ylim(ax, yl * tick * par.contractSize);
-  ylabel(ax, 'Splinens fördel [€ per kontrakt]');
+  ylabel(ax, '[€ per kontrakt]');
   ax.YAxis(1).Color = [0.15 0.15 0.15]; ax.YAxis(2).Color = [0.15 0.15 0.15];
   yyaxis(ax, 'left');
   exportgraphics(fig, fullfile(par.resultsDir, 'fig33_dm_euro.png'));
 else
-  fprintf('fig33 hoppas över: impEurLo/impEurHi saknas i %s (kör runDM igen).\n', dmFile);
+  fprintf('fig33 hoppas över: impEurT saknas i %s (kör runDM igen).\n', dmFile);
+end
+
+function s = alphaLabel(a)
+% Etikett för α: "> 0,99", "< 0,01", annars två decimaler med decimalkomma
+if a > 0.99
+  s = '> 0,99';
+elseif a < 0.01
+  s = '< 0,01';
+else
+  s = svNum(a, '%.2f');
+end
 end
 
 function s = svNum(x, fmt)
