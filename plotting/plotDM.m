@@ -81,7 +81,7 @@ for pn = 1:numel(panels)
 end
 title(tl, 'Diebold–Mariano: kumulativ förlustskillnad');
 subtitle(tl, ['testperioden ' period]);
-exportgraphics(fig, fullfile(par.resultsDir, 'fig15_dm_cumulative.png'));
+exportgraphics(fig, fullfile(par.resultsDir, 'fig15_dm_cumulative.png'), 'Resolution', 300);   % skarp i rapporten
 
 %% 16 (valfri). Alfa per löptidsband, futures. Tomma band (ingen observation
 % i testperioden, t.ex. 5-8 år eftersom det längsta kontraktet aldrig
@@ -113,7 +113,7 @@ ylabel(ax, 'α = P(spline bättre)');
 title(ax, 'Diebold–Mariano: α per löptidsband, futures');
 subtitle(ax, ['testperioden ' period]);
 legend(hb, {cmp.name}, 'Location', 'best');
-exportgraphics(fig, fullfile(par.resultsDir, 'fig16_dm_alpha.png'));
+exportgraphics(fig, fullfile(par.resultsDir, 'fig16_dm_alpha.png'), 'Resolution', 300);   % skarp i rapporten
 
 %% 33. Splinens fördel i prissteg per löptidsband, futures
 % Samma band som fig16 (bara band med observationer) plus "alla" sist,
@@ -136,7 +136,14 @@ if all(arrayfun(@(c) isfield(dm.fut.(c.name), 'impEurT'), cmp))
     alphaBar(:, c) = r.alpha(rowsKeep);
   end
   daysAll = max(arrayfun(@(c) dm.fut.(c.name).days(end), cmp));
-  rowLabels = [bandLabels; {sprintf('alla (n = %d)', daysAll)}];
+  % Antalet dagar står en gång i underrubriken (dagar för "alla"); bara
+  % band som har ett annat antal dagar får "(n = …)" i etiketten
+  rowLabels = arrayfun(@(lo, hi) sprintf('%s–%s år', svNum(lo, '%g'), svNum(hi, '%g')), ...
+    edgesLo, edgesHi, 'UniformOutput', false);
+  differs = daysVal ~= daysAll;
+  rowLabels(differs) = arrayfun(@(s, n) sprintf('%s (n = %d)', s{1}, n), ...
+    rowLabels(differs), daysVal(differs), 'UniformOutput', false);
+  rowLabels = [rowLabels; {'alla'}];
   x = [1:nRow-1, nRow + 0.5];                      % mellanrum före "alla"
 
   % Två grupperade serier med samma form (samma stapelpositioner): de
@@ -178,9 +185,9 @@ if all(arrayfun(@(c) isfield(dm.fut.(c.name), 'impEurT'), cmp))
 
   xticks(ax, x); xticklabels(ax, rowLabels);
   xlim(ax, [x(1) - 0.6, x(end) + 0.6]);
-  ylabel(ax, {'Splinens fördel [prissteg]', '↑ splinen bättre, ↓ referensmetoden bättre'});
+  ylabel(ax, 'Splinens fördel [prissteg]');
   title(ax, 'Splinens fördel i prissteg per löptidsband');
-  subtitle(ax, ['futures, testperioden ' period]);
+  subtitle(ax, sprintf('futures, testperioden %s (%d dagar)', period, daysAll));
   gray = [0.5 0.5 0.5];                            % legendpost för ej signifikanta staplar
   hNs = patch(ax, NaN, NaN, gray, 'FaceAlpha', 0.35, 'EdgeColor', gray, 'LineWidth', 0.5);
   legend([hb, hNs], [{cmp.name}, {'ej signifikant (0,05 < α < 0,95)'}], ...
@@ -189,10 +196,10 @@ if all(arrayfun(@(c) isfield(dm.fut.(c.name), 'impEurT'), cmp))
   % Högeraxel med samma skala i € per kontrakt (1 prissteg = tick * contractSize €)
   yyaxis(ax, 'right');
   ylim(ax, yl * tick * par.contractSize);
-  ylabel(ax, '[€ per kontrakt]');
+  ylabel(ax, 'Splinens fördel [€ per kontrakt]');
   ax.YAxis(1).Color = [0.15 0.15 0.15]; ax.YAxis(2).Color = [0.15 0.15 0.15];
   yyaxis(ax, 'left');
-  exportgraphics(fig, fullfile(par.resultsDir, 'fig33_dm_euro.png'));
+  exportgraphics(fig, fullfile(par.resultsDir, 'fig33_dm_euro.png'), 'Resolution', 300);   % skarp i rapporten
 else
   fprintf('fig33 hoppas över: impEurT saknas i %s (kör runDM igen).\n', dmFile);
 end
