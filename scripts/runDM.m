@@ -85,7 +85,8 @@ for m = 1:numel(mth)
       dmFut.(mth(m).name) = struct('d', d(:, end), 'band', raw.band, 'DM', raw.DM, ...
         'alpha', raw.alpha, 'p', raw.p, 'days', raw.days, 'lag', raw.lag, ...
         'dBarEur2', raw.dBarEur2, 'impEurT', raw.impEurT, ...
-        'impEurContract', raw.impEurContract, 'impTicks', raw.impTicks);
+        'impEurContract', raw.impEurContract, 'impTicks', raw.impTicks, ...
+        'seEur2', raw.seEur2, 'impEurLo', raw.impEurLo, 'impEurHi', raw.impEurHi);
     end
   end
 end
@@ -173,7 +174,9 @@ function [tab, d, raw] = dmTable(errA, errB, T, bandEdges, labels, eur)
 % oavrundat (tab avrundas bara för utskriften), till dm.mat.
 % eur (valfri, bara futures): struct med errA, errB (felen i €/t),
 % contractSize och tick [€/t]. Ger kolumnerna dBar_eur2 (d̄ i €²/t²),
-% imp_eur_t (dmImprovement, €/t), imp_eur_contract och imp_ticks.
+% imp_eur_t (dmImprovement, €/t), imp_eur_contract och imp_ticks. raw får
+% dessutom seEur2 (Newey-West-standardfel för d̄ i €²/t²) och impEurLo,
+% impEurHi (95 %-intervallet för d̄ omräknat till €/t), till plotDM.
 d = [dmLossDiff(errA, errB, T, bandEdges), dmLossDiff(errA, errB, T, [0 inf])];
 nB = size(d, 2);
 rows = [labels(:); {'alla'}];
@@ -201,15 +204,21 @@ if nargin < 6, return; end
 % Euromåttet: d_t i €²/t² per band och "alla", d̄ över samma dagar som DM
 % (dieboldMariano tar bort NaN-dagar), omräknat till förbättring i €/t
 dEur = [dmLossDiff(eur.errA, eur.errB, T, bandEdges), dmLossDiff(eur.errA, eur.errB, T, [0 inf])];
-dBarEur2 = nan(nB, 1);
+dBarEur2 = nan(nB, 1); seEur2 = nan(nB, 1);
 for b = 1:nB
-  dBarEur2(b) = dieboldMariano(dEur(:, b)).dBar;
+  sE = dieboldMariano(dEur(:, b));
+  dBarEur2(b) = sE.dBar; seEur2(b) = sE.se;          % se: Newey-West, som för DM
 end
 impEurT = dmImprovement(dBarEur2);
+% 95 %-intervall för d̄ i €²/t², räknat om till €/t med dmImprovement
+% (monoton, så ändpunkterna avbildas på ändpunkterna)
+impEurLo = dmImprovement(dBarEur2 - 1.96*seEur2);
+impEurHi = dmImprovement(dBarEur2 + 1.96*seEur2);
 impEurContract = impEurT * eur.contractSize;
 impTicks = impEurT / eur.tick;
 tab = [tab, table(round(dBarEur2, 4), round(impEurT, 3), round(impEurContract, 1), round(impTicks, 1), ...
   'VariableNames', {'dBar_eur2', 'imp_eur_t', 'imp_eur_contract', 'imp_ticks'})];
 raw.dBarEur2 = dBarEur2; raw.impEurT = impEurT;
 raw.impEurContract = impEurContract; raw.impTicks = impTicks;
+raw.seEur2 = seEur2; raw.impEurLo = impEurLo; raw.impEurHi = impEurHi;
 end

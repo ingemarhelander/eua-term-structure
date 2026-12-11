@@ -13,6 +13,10 @@
 %          (dmImprovement, negativ = splinen bättre).
 %   fig16: alfa (P(spline bättre än referensmetoden), ekv 24) per
 %          löptidsband för futures, en stapel per jämförelse (valfri).
+%   fig33: splinens fördel i prissteg (0,01 €/t, -impTicks, positiv =
+%          splinen bättre) per löptidsband och för "alla", futures, med
+%          95 %-intervall och α per stapel. Högeraxeln visar samma skala
+%          i € per kontrakt. Kräver impEurLo/impEurHi i dm.mat (runDM).
 % Kan köras från vilken mapp som helst.
 
 clearvars -except data; clc;
@@ -110,6 +114,76 @@ title(ax, 'Diebold–Mariano: α per löptidsband, futures');
 subtitle(ax, ['testperioden ' period]);
 legend(hb, {cmp.name}, 'Location', 'best');
 exportgraphics(fig, fullfile(par.resultsDir, 'fig16_dm_alpha.png'));
+
+%% 33. Splinens fördel i prissteg per löptidsband, futures, med 95 %-intervall
+% Samma band som fig16 (bara band med observationer) plus "alla" sist,
+% avskild med lite mellanrum. Fördel = -imp, så att positivt betyder att
+% splinen är bättre; intervallets ändpunkter byter plats av samma skäl.
+if all(arrayfun(@(c) isfield(dm.fut.(c.name), 'impEurLo'), cmp))
+  tick = 0.01;                                     % €/t per prissteg (ICE)
+  rowsKeep = [find(keep); nBand + 1];              % band med data, sedan "alla"
+  nRow = numel(rowsKeep);
+  adv = nan(nRow, numel(cmp)); advLo = adv; advHi = adv; alphaBar = adv;
+  for c = 1:numel(cmp)
+    r = dm.fut.(cmp(c).name);
+    adv(:, c)      = -r.impEurT(rowsKeep) / tick;
+    advLo(:, c)    = -r.impEurHi(rowsKeep) / tick;
+    advHi(:, c)    = -r.impEurLo(rowsKeep) / tick;
+    alphaBar(:, c) = r.alpha(rowsKeep);
+  end
+  daysAll = max(arrayfun(@(c) dm.fut.(c.name).days(end), cmp));
+  rowLabels = [bandLabels; {sprintf('alla (n = %d)', daysAll)}];
+  x = [1:nRow-1, nRow + 0.5];                      % mellanrum före "alla"
+
+  fig = newFigure(1000, 480);
+  ax = axes(fig); hold(ax, 'on'); box(ax, 'on'); grid(ax, 'on');
+  hb = bar(ax, x, adv, 0.8, 'EdgeColor', 'none');
+  for c = 1:numel(cmp)
+    hb(c).FaceColor = cmp(c).color;
+    xc = hb(c).XEndPoints;
+    errorbar(ax, xc, adv(:, c), adv(:, c) - advLo(:, c), advHi(:, c) - adv(:, c), ...
+      'LineStyle', 'none', 'Color', [0.25 0.25 0.25], 'LineWidth', 1, 'CapSize', 4);
+  end
+  yline(ax, 0, 'Color', [0.3 0.3 0.3]);
+  xline(ax, nRow - 0.25, ':', 'Color', [0.6 0.6 0.6]);   % skiljer banden från "alla"
+
+  % y-gränser som rymmer intervallen och α-texten, alltid med nollan
+  lo = min([advLo(:); 0]); hi = max([advHi(:); 0]);
+  pad = 0.15 * max(hi - lo, eps);
+  yl = [lo - (lo < 0)*pad, hi + pad];
+  ylim(ax, yl);
+  off = 0.02 * diff(yl);
+  for c = 1:numel(cmp)
+    xc = hb(c).XEndPoints;
+    for i = 1:nRow
+      if isnan(adv(i, c)) || isnan(alphaBar(i, c)), continue; end
+      if adv(i, c) >= 0
+        text(ax, xc(i), advHi(i, c) + off, svNum(alphaBar(i, c), '%.2f'), ...
+          'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom', 'FontSize', 8);
+      else
+        text(ax, xc(i), advLo(i, c) - off, svNum(alphaBar(i, c), '%.2f'), ...
+          'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', 'FontSize', 8);
+      end
+    end
+  end
+
+  xticks(ax, x); xticklabels(ax, rowLabels);
+  xlim(ax, [x(1) - 0.6, x(end) + 0.6]);
+  ylabel(ax, {'Splinens fördel [prissteg, 0,01 €/t]', '↑ splinen bättre, ↓ referensmetoden bättre'});
+  title(ax, 'Splinens fördel i prissteg per löptidsband');
+  subtitle(ax, sprintf('futures, testperioden %s; 95 %%-intervall, α = P(spline bättre) vid staplarna', period));
+  legend(hb, {cmp.name}, 'Location', 'best');
+
+  % Högeraxel med samma skala i € per kontrakt (1 prissteg = tick * contractSize €)
+  yyaxis(ax, 'right');
+  ylim(ax, yl * tick * par.contractSize);
+  ylabel(ax, 'Splinens fördel [€ per kontrakt]');
+  ax.YAxis(1).Color = [0.15 0.15 0.15]; ax.YAxis(2).Color = [0.15 0.15 0.15];
+  yyaxis(ax, 'left');
+  exportgraphics(fig, fullfile(par.resultsDir, 'fig33_dm_euro.png'));
+else
+  fprintf('fig33 hoppas över: impEurLo/impEurHi saknas i %s (kör runDM igen).\n', dmFile);
+end
 
 function s = svNum(x, fmt)
 % Svensk decimalkomma i stället för punkt, t.ex. till legendtexter
