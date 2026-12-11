@@ -8,7 +8,9 @@
 %          En stadigt fallande kurva betyder att splinen är bättre hela
 %          tiden, ett enstaka hopp att skillnaden kommer från enstaka
 %          dagar. Lodräta linjer vid decemberkontraktens förfallodagar
-%          visar om hopp hänger ihop med förfallen.
+%          visar om hopp hänger ihop med förfallen. För futures visar
+%          legenden också den genomsnittliga förbättringen i €/t
+%          (dmImprovement, negativ = splinen bättre).
 %   fig16: alfa (P(spline bättre än referensmetoden), ekv 24) per
 %          löptidsband för futures, en stapel per jämförelse (valfri).
 % Kan köras från vilken mapp som helst.
@@ -60,8 +62,12 @@ for pn = 1:numel(panels)
     dt = r.d; dt(isnan(dt)) = 0;                     % NaN-dagar räknas som 0 i cumsum
     y = 1e8 * cumsum(dt);                            % ln F -> bp: (1e4)^2
     h(end+1) = plot(ax, dm.dates, y, 'Color', cmp(c).color, 'LineWidth', 1.5); %#ok<AGROW>
-    leg{end+1} = sprintf('spline − %s (α = %s, DM = %s)', cmp(c).name, ...
-      svNum(r.alpha(end), '%.2f'), svNum(r.DM(end), '%.1f'));                 %#ok<AGROW>
+    leg{end+1} = sprintf('spline − %s (α = %s, DM = %s', cmp(c).name, ... %#ok<AGROW>
+      svNum(r.alpha(end), '%.2f'), svNum(r.DM(end), '%.1f'));
+    if isfield(r, 'impEurT')                         % euromåttet (runDM), bara futures
+      leg{end} = [leg{end} sprintf(', ≈ %s €/t', svNum(r.impEurT(end), '%.2f'))];
+    end
+    leg{end} = [leg{end} ')'];
   end
   legend(h, leg, 'Location', 'best');
   xlim(ax, [dm.dates(1) dm.dates(end)]);
