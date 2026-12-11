@@ -48,17 +48,16 @@ test = data.dates > par.trainEnd;
 periods = {'test', test; 'träning (kontroll, λ valt här)', ~test};
 labels = compose('%g-%g år', par.dmBands(1:end-1)', par.dmBands(2:end)');
 
-% Dagar där steg 1 (räntekurvan) löstes för alla tre metoderna. En dag där
-% någon metod inte löste steg 1 blir NaN för alla metoder, överallt nedan.
-solvedAll = cellfun(@(c) c.solved, spline.curveR) ...
-          & cellfun(@(c) c.solved, mth(1).res.curveR) ...
-          & cellfun(@(c) c.solved, mth(2).res.curveR);
+% Gemensam mask (dmMask): observationer där alla tre metoderna har ett
+% fel, och bara dagar där steg 1 (räntekurvan) löstes för alla tre. En dag
+% där någon metod inte löste steg 1 blir NaN för alla metoder, överallt nedan.
+curves = {spline.curveR, mth(1).res.curveR, mth(2).res.curveR};
+[okFut, solvedAll] = dmMask({spline.err, mth(1).res.err, mth(2).res.err}, curves);
 fprintf('%d av %d dagar borttagna: steg 1 inte löst för minst en metod.\n', ...
         nnz(~solvedAll), numel(solvedAll));
 
 %% Futures (convenience yield, ekv 21-23)
 Tfut = days(data.fut.expiry - data.dates) / 365;    % K x nF, minskar mot förfall
-okFut = ~isnan(spline.err) & ~isnan(mth(1).res.err) & ~isnan(mth(2).res.err) & solvedAll;
 errSpline = spline.err; errSpline(~okFut) = NaN;
 errRefFut = {mth(1).res.err, mth(2).res.err};
 for m = 1:numel(mth)
@@ -108,10 +107,12 @@ if isfield(data, 'ois')
       % Gemensam mask: alla tre metoderna tillsammans om båda
       % referensmetoderna har errOis (som för futures), annars bara
       % spline och den här referensmetoden.
+      % Dagar där steg 1 inte löstes tas bort för alla tre metoderna i
+      % båda fallen (som för futures).
       if all(haveOis)
-        okOis = ~isnan(spline.errOis) & ~isnan(mth(1).res.errOis) & ~isnan(mth(2).res.errOis) & solvedAll;
+        okOis = dmMask({spline.errOis, mth(1).res.errOis, mth(2).res.errOis}, curves);
       else
-        okOis = ~isnan(spline.errOis) & ~isnan(mth(m).res.errOis) & solvedAll;
+        okOis = dmMask({spline.errOis, mth(m).res.errOis}, curves);
       end
       errSplineOis = spline.errOis; errSplineOis(~okOis) = NaN;
       errRefOis = mth(m).res.errOis; errRefOis(~okOis) = NaN;

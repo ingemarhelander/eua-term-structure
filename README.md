@@ -17,7 +17,10 @@ and evaluates how well they price the futures.
 Base implementation done: both steps, leave-one-out and choice of λ run on
 real data (May 2021 – Dec 2026, 1438 days). Reference methods: bootstrap
 done, discretized method (Blomvall) done with its own choice of λ.
-Next: evaluation (Diebold–Mariano).
+Evaluation done: Diebold–Mariano tests per maturity band, the improvement in
+euro (Söderbäck, Blomvall & Singull 2022), figures (`plotDM`) and robustness
+checks (`robustDM`: Newey–West lags, bid–ask spread, influential days,
+half-years).
 Open tasks are tracked as GitHub issues.
 
 ## Getting started
@@ -38,8 +41,8 @@ the script after `par = config()`. Delete `data/eua.mat` after new data.
 | Folder | Contents |
 |---|---|
 | `config/` | `config.m`: all settings |
-| `scripts/` | `setup.m`: choose AMPL folder once; `runModel.m`: both steps and leave-one-out for every day; `tuneLambda.m`: choose λ₁, λ₂, λ_S (about 45 min); `runBootstrap.m`: reference method bootstrap, both steps and leave-one-out (about 1 min, no AMPL); `runDisc.m`: reference method discretized curve (Blomvall 2017), both steps and leave-one-out (about 10 min); `tuneLambdaDisc.m`: choose λ for the discretized method (about 2 h); `runDM.m`: Diebold-Mariano test, spline vs each reference method, per maturity/tenor band (saves `results/dm.mat` for `plotDM`) |
-| `plotting/` | `plotResults.m`: figures from the last run, PNG in `results/`, for the spline by default or for a reference method with `method = 'boot'` or `method = 'disc'` before running it (file names end in `_boot`/`_disc`); `plotMethods.m`: spline vs reference methods (curves for the example days, leave-one-out error on the test period per maturity for futures and per tenor for OIS; the OIS figure needs `par.looOis = true` in `runModel` and `runDisc`); `plotDM.m`: Diebold-Mariano, cumulative loss difference over the test period (and, optionally, alpha per maturity band) |
+| `scripts/` | `setup.m`: choose AMPL folder once; `runModel.m`: both steps and leave-one-out for every day; `tuneLambda.m`: choose λ₁, λ₂, λ_S (about 45 min); `runBootstrap.m`: reference method bootstrap, both steps and leave-one-out (about 1 min, no AMPL); `runDisc.m`: reference method discretized curve (Blomvall 2017), both steps and leave-one-out (about 10 min); `tuneLambdaDisc.m`: choose λ for the discretized method (about 2 h); `runDM.m`: Diebold-Mariano test, spline vs each reference method, per maturity/tenor band (saves `results/dm.mat` for `plotDM`); `robustDM.m`: robustness of the Diebold-Mariano evaluation for futures (Newey-West lags 5/10/20/40, improvement compared with half the bid-ask spread, influential days, half-years; saves `results/robustDM.mat` and `fig34_dm_spread.png`, bid/ask cached in `data/eua_bidask.mat`) |
+| `plotting/` | `plotResults.m`: figures from the last run, PNG in `results/`, for the spline by default or for a reference method with `method = 'boot'` or `method = 'disc'` before running it (file names end in `_boot`/`_disc`); `plotMethods.m`: spline vs reference methods (curves for the example days, leave-one-out error on the test period per maturity for futures and per tenor for OIS; the OIS figure needs `par.looOis = true` in `runModel` and `runDisc`); `plotDM.m`: Diebold-Mariano, cumulative loss difference over the test period, alpha per maturity band and the spline's advantage in price ticks per band |
 | `src/` | Functions, see below |
 | `tests/` | Unit tests |
 | `data/`, `results/`, `docs/`, `notes/` | Local only (gitignored) |
@@ -58,6 +61,7 @@ flowchart LR
   runDisc --> resDisc[(results/results_disc.mat)]
   res & resBoot & resDisc --> plotMethods
   res & resBoot & resDisc --> runDM --> dm[(results/dm.mat)] --> plotDM
+  res & resBoot & resDisc --> robustDM --> robust[(results/robustDM.mat)]
 ```
 
 | Function (`src/`) | Purpose |
@@ -72,6 +76,7 @@ flowchart LR
 | `looFuturesBoot`, `looOisBoot` | Leave-one-out pricing errors for the bootstrap |
 | `fitRateCurveDisc` + `rateDisc.mod`, `discAmplInit`, `fitConvYieldDisc`, `discIntegral`, `discEval` | Reference method: one forward rate per day (Blomvall 2017, lab 5), same constraints and penalties as the spline; step 1 in AMPL + IPOPT, step 2 as a sparse KKT system |
 | `looFuturesDisc`, `looOisDisc` | Leave-one-out pricing errors for the discretized curve |
+| `dmMask`, `dmLossDiff`, `dieboldMariano`, `dmImprovement` | Evaluation: common mask for all methods, daily loss difference per band, Diebold–Mariano test with Newey–West (optional number of lags), improvement in the unit of the errors (e.g. €/t) |
 
 **Data** (Google Drive): `EUA_Market_Data.xlsx` with ICE futures
 (`Futures_YYYY`, field `SETTLE`), spot (`Spot`, block `ECEFDc1`) and expiry

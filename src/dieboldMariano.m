@@ -1,4 +1,4 @@
-function dm = dieboldMariano(d)
+function dm = dieboldMariano(d, L)
 % DIEBOLDMARIANO Diebold-Mariano-test för förlustdifferens (rapport ekv 24).
 %
 % Testar H0: E[d_t] = 0, dvs att två metoder (A och B) har samma
@@ -13,6 +13,8 @@ function dm = dieboldMariano(d)
 %
 % Indata:
 %   d        T x 1 förlustdifferens per dag
+%   L        antal lags i Newey-West (valfri). Utelämnas eller [] ->
+%            tumregeln floor(4*(n/100)^(2/9)) (Newey & West 1994)
 % Utdata:
 %   dm.n      antal dagar som ingår
 %   dm.dBar   medelvärde
@@ -32,7 +34,11 @@ if n < 2
 end
 
 dm.dBar = mean(d);
-dm.lag  = max(0, floor(4*(n/100)^(2/9)));   % Newey-West (1994) tumregel
+if nargin < 2 || isempty(L)
+  dm.lag = max(0, floor(4*(n/100)^(2/9)));  % Newey-West (1994) tumregel
+else
+  dm.lag = min(L, n - 1);                   % fler lags än n - 1 går inte att skatta
+end
 x = d - dm.dBar;
 v = sum(x.^2) / n;                          % gamma_0 (ekv 24: delat med n, inte n - l)
 for l = 1:dm.lag
