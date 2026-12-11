@@ -26,7 +26,8 @@ par.minT       = 1/12;     % utesluter futures med mindre än en månad till fö
 par.lambdaR    = 1e5;      % lambda_1, vald med tuneLambda (RMSE OIS 1,41 bp)
 par.oisBands   = [1 5];    % gränser för löptidsband [år] för trappstegsvikter
 par.oisWeights = [1 1 1];  % relativ vikt W per band (<1 år, 1-5 år, >5 år)
-par.gR         = [];       % vikt på f''^2, t.ex. @(tau) exp(-max(2 - tau, 0))
+par.gR         = @(tau) 4.^min(tau - 2, 0);   % vikt på f''^2, LSExp (Blomvall 2017):
+                           % exp((tau - 730)/365 * ln 4) för tau <= 730 dagar, annars 1
 par.looOis     = false;    % leave-one-out för OIS i runModel (långsamt)
 
 % Referensmetod: diskretiserad kurva (Blomvall 2017, lab 5), samma OIS-vikter och gR
