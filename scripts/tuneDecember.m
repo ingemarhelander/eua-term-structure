@@ -3,8 +3,8 @@
 %
 % Profil (vikt på yield-felet z_j = e_j/T_j, normerad per dag till geometriskt medel 1):
 %   w_j = T_j^b * (1 om decemberkontrakt, annars wND)
-% b = 0, wND = 1 är lika vikter i yield. b = 1, wND = 0,3 är "december wND=0.3"
-% i tuneWeightsFut (nu i config.m). Vikten på prisfelet e_j (ln F) är w_j/T_j^2.
+% b = 0, wND = 1 är lika vikter i yield. Den bästa profilen på valperioden förs in
+% i config.m (par.futWeights). Vikten på prisfelet e_j (ln F) är w_j/T_j^2.
 %
 % Kriterium: leave-one-out-RMSE i ln F (ekv 23), dvs. prisfelet. Val på
 % valperioden (var par.looStepF:e dag), utvärdering på alla dagar efter par.trainEnd.
@@ -52,7 +52,7 @@ for p = 1:nP
 end
 [~, i] = min(bestV(:)); [wBest, bBest] = ind2sub([nW, nB], i);
 iEqW = find(gridW == 1); iEqB = find(gridB == 0);         % lika vikter
-iCfB = find(gridB == 1); iCfW = find(gridW == 0.3);       % config.m
+iCfB = bBest; iCfW = wBest;                               % vald profil (till config.m)
 fprintf('Bäst på valperioden: b = %g, wND = %g, lambdaQ = %.3g, lambdaS = %.0e, %.3f bp\n', ...
         gridB(bBest), gridW(wBest), lamQ(wBest, bBest), lamS(wBest, bBest), bestV(wBest, bBest));
 

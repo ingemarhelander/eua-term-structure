@@ -4,7 +4,7 @@
 % Alla fel är leave-one-out-RMSE i ln F (prisfelet, ekv 23) i bp.
 %   fig27: alla viktmetoder på utvärderingsperioden mot lika vikter (DM-test)
 %   fig28: varför december: likviditet och fel per löptid för december- och övriga kontrakt
-%   fig29: varför wND = 0,3: felet som funktion av wND för olika exponenter b
+%   fig29: valet av wND: felet som funktion av wND för olika exponenter b
 %   fig30: totala straffet: lambdaQ x lambdaS för den valda profilen
 
 clearvars -except data; clc;
@@ -24,7 +24,7 @@ bands = [0 0.5 1 2 3 5];
 bandLab = {'<0,5', '0,5-1', '1-2', '2-3', '3-5'};
 nW = numel(D.gridW); nB = numel(D.gridB);
 pEq = D.iEqW + (D.iEqB-1)*nW;                          % kolumn i D.eE: lika vikter
-pCf = D.iCfW + (D.iCfB-1)*nW;                          % kolumn i D.eE: config.m (b = 1, wND = 0,3)
+pCf = D.iCfW + (D.iCfB-1)*nW;                          % kolumn i D.eE: vald profil (bäst på valperioden)
 style = @(ax) set(ax, 'Box', 'off', 'TickDir', 'out', 'GridColor', [0.85 0.85 0.85], ...
                   'GridAlpha', 1, 'XColor', ink, 'YColor', ink, 'FontSize', 10);
 
@@ -131,7 +131,7 @@ for k = 1:2
   yline(Y(D.iEqW, D.iEqB), '--', 'Color', gray, 'LineWidth', 1.5, 'HandleVisibility', 'off');
   text(D.gridW(1), Y(D.iEqW, D.iEqB), ' lika vikter', 'VerticalAlignment', 'bottom', 'Color', ink, 'FontSize', 9);
   plot(D.gridW(D.iCfW), Y(D.iCfW, D.iCfB), 'o', 'MarkerSize', 14, 'LineWidth', 2, 'Color', orange, ...
-       'DisplayName', sprintf('vald: b = 1, wND = 0,3 (%.2f bp)', Y(D.iCfW, D.iCfB)));
+       'DisplayName', sprintf('vald: b = %g, wND = %g (%.2f bp)', D.gridB(D.iCfB), D.gridW(D.iCfW), Y(D.iCfW, D.iCfB)));
   [mv, mi] = min(Y(:)); [mw, mb] = ind2sub(size(Y), mi);
   plot(D.gridW(mw), mv, 'kx', 'MarkerSize', 12, 'LineWidth', 2, ...
        'DisplayName', sprintf('minimum: b = %g, wND = %g (%.2f bp)', D.gridB(mb), D.gridW(mw), mv));
@@ -144,7 +144,7 @@ end
 title(tl, 'w_j = T_j^b \cdot (1 för december, annars wND), \lambda_Q och \lambda_S valda för varje (b, wND)');
 exportgraphics(gcf, fullfile(par.resultsDir, 'fig29_dec_wnd.png'), 'Resolution', 150);
 
-%% fig30: totala straffet lambdaQ x lambdaS för den valda profilen (b = 1, wND = 0,3)
+%% fig30: totala straffet lambdaQ x lambdaS för den valda profilen
 figure(30); clf; set(gcf, 'Color', 'w', 'Position', [100 100 1150 800]);
 tl = tiledlayout(2, 2, 'TileSpacing', 'compact');
 lq = log10(D.gridQ); ls = log10(D.gridS);
@@ -185,7 +185,7 @@ xline(log10(par.lambdaS), '--', 'Color', ink, 'HandleVisibility', 'off');
 style(ax); grid on; legend('Location', 'north', 'Box', 'off'); ylim([-0.1 0.1]);
 xlabel('log_{10} \lambda_S'); ylabel('Skillnad mot \lambda_S = 10^6 [bp]');
 title(sprintf('\\lambda_S, med \\lambda_Q = 10^{%g}', lq(iq0)));
-title(tl, 'Straffen för december-viktningen (b = 1, wND = 0,3); färgskalan visar minimum till minimum + 2 bp');
+title(tl, sprintf('Straffen för december-viktningen (b = %g, wND = %g); färgskalan visar minimum till minimum + 2 bp', D.gridB(D.iCfB), D.gridW(D.iCfW)));
 exportgraphics(gcf, fullfile(par.resultsDir, 'fig30_dec_lambda.png'), 'Resolution', 150);
 
 fprintf('Figurer sparade i %s (fig27-fig30)\n', par.resultsDir);
