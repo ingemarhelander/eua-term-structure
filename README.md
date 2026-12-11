@@ -38,8 +38,8 @@ the script after `par = config()`. Delete `data/eua.mat` after new data.
 | Folder | Contents |
 |---|---|
 | `config/` | `config.m`: all settings |
-| `scripts/` | `setup.m`: choose AMPL folder once; `runModel.m`: both steps and leave-one-out for every day; `tuneLambda.m`: choose λ₁, λ₂, λ_S (about 45 min); `runBootstrap.m`: reference method bootstrap, both steps and leave-one-out (about 1 min, no AMPL); `runDisc.m`: reference method discretized curve (Blomvall 2017), both steps and leave-one-out (about 10 min); `tuneLambdaDisc.m`: choose λ for the discretized method (about 2 h) |
-| `plotting/` | `plotResults.m`: figures from the last run, PNG in `results/`; `plotMethods.m`: spline vs reference methods (curves for the example days, leave-one-out error per maturity on the test period) |
+| `scripts/` | `setup.m`: choose AMPL folder once; `runModel.m`: both steps and leave-one-out for every day; `tuneLambda.m`: choose λ₁, λ₂, λ_S (about 45 min); `runBootstrap.m`: reference method bootstrap, both steps and leave-one-out (about 1 min, no AMPL); `runDisc.m`: reference method discretized curve (Blomvall 2017), both steps and leave-one-out (about 10 min); `tuneLambdaDisc.m`: choose λ for the discretized method (about 2 h); `runDM.m`: Diebold-Mariano test, spline vs each reference method, per maturity/tenor band (saves `results/dm.mat` for `plotDM`) |
+| `plotting/` | `plotResults.m`: figures from the last run, PNG in `results/`, for the spline by default or for a reference method with `method = 'boot'` or `method = 'disc'` before running it (file names end in `_boot`/`_disc`); `plotMethods.m`: spline vs reference methods (curves for the example days, leave-one-out error on the test period per maturity for futures and per tenor for OIS; the OIS figure needs `par.looOis = true` in `runModel` and `runDisc`); `plotDM.m`: Diebold-Mariano, cumulative loss difference over the test period (and, optionally, alpha per maturity band) |
 | `src/` | Functions, see below |
 | `tests/` | Unit tests |
 | `data/`, `results/`, `docs/`, `notes/` | Local only (gitignored) |
@@ -57,6 +57,7 @@ flowchart LR
   getData --> runDisc -- each day --> fitRateCurveDisc --> fitConvYieldDisc --> looFuturesDisc
   runDisc --> resDisc[(results/results_disc.mat)]
   res & resBoot & resDisc --> plotMethods
+  res & resBoot & resDisc --> runDM --> dm[(results/dm.mat)] --> plotDM
 ```
 
 | Function (`src/`) | Purpose |

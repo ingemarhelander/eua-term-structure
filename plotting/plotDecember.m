@@ -2,10 +2,10 @@
 % Läser results/december.mat (scripts/tuneDecember.m) och results/weightsFut.mat
 % (scripts/tuneWeightsFut.m). Kan köras från vilken mapp som helst.
 % Alla fel är leave-one-out-RMSE i ln F (prisfelet, ekv 23) i bp.
-%   fig21: alla viktmetoder på utvärderingsperioden mot lika vikter (DM-test)
-%   fig22: varför december: likviditet och fel per löptid för december- och övriga kontrakt
-%   fig23: varför wND = 0,3: felet som funktion av wND för olika exponenter b
-%   fig24: totala straffet: lambdaQ x lambdaS för den valda profilen
+%   fig27: alla viktmetoder på utvärderingsperioden mot lika vikter (DM-test)
+%   fig28: varför december: likviditet och fel per löptid för december- och övriga kontrakt
+%   fig29: varför wND = 0,3: felet som funktion av wND för olika exponenter b
+%   fig30: totala straffet: lambdaQ x lambdaS för den valda profilen
 
 clearvars -except data; clc;
 root = fileparts(fileparts(mfilename('fullpath')));   % repots rot
@@ -28,7 +28,7 @@ pCf = D.iCfW + (D.iCfB-1)*nW;                          % kolumn i D.eE: config.m
 style = @(ax) set(ax, 'Box', 'off', 'TickDir', 'out', 'GridColor', [0.85 0.85 0.85], ...
                   'GridAlpha', 1, 'XColor', ink, 'YColor', ink, 'FontSize', 10);
 
-%% fig21: alla metoder på utvärderingsperioden, procent mot lika vikter
+%% fig27: alla metoder på utvärderingsperioden, procent mot lika vikter
 r = M.res(M.res.krit == "lnF", :);
 eM = M.E{2}; iM = M.IE{2};
 iL = find(r.val == "lika");
@@ -39,7 +39,7 @@ for i = 1:numel(keep), [dm(i), pv(i)] = dmTest(eM(:, keep(i)), eM(:, iL), iM); e
 rel = 100*(val / r.utvard(iL) - 1);
 [rel, o] = sort(rel); name = name(o); pv = pv(o); val = val(o);
 
-figure(21); clf; set(gcf, 'Color', 'w', 'Position', [100 100 820 420]);
+figure(27); clf; set(gcf, 'Color', 'w', 'Position', [100 100 820 420]);
 ax = axes; hold on;
 for i = 1:numel(rel)
   c = gray;
@@ -55,9 +55,9 @@ xlim([min(rel) - 9, max(rel) + 9]);
 xlabel('Prisfel mot lika vikter [%]  (negativt = bättre)');
 title(sprintf('Viktmetoder, utvärderingsperioden (lika vikter: %.2f bp)', r.utvard(iL)));
 subtitle('blå/orange: signifikant bättre/sämre än lika (Diebold-Mariano, p < 0,05), grå: ej signifikant');
-exportgraphics(gcf, fullfile(par.resultsDir, 'fig21_dec_methods.png'), 'Resolution', 150);
+exportgraphics(gcf, fullfile(par.resultsDir, 'fig27_dec_methods.png'), 'Resolution', 150);
 
-%% fig22: varför december
+%% fig28: varför december
 % Andel kontraktsdagar med handel (volym > 0), alla dagar, samma rensning som selectDay
 X = load(fullfile(par.root, 'data', 'fut_extra.mat'));
 Tm = days(data.fut.expiry(:)' - data.dates(:)) / 365;     % dagar x kontrakt
@@ -86,7 +86,7 @@ for b = 1:numel(bandLab)
   end
 end
 
-figure(22); clf; set(gcf, 'Color', 'w', 'Position', [100 100 1250 420]);
+figure(28); clf; set(gcf, 'Color', 'w', 'Position', [100 100 1250 420]);
 tl = tiledlayout(1, 3, 'TileSpacing', 'compact');
 ax = nexttile; hold on;
 h = bar(share, 0.8, 'EdgeColor', 'none');
@@ -114,10 +114,10 @@ for d = 1:2
 end
 linkaxes(tl.Children(1:2), 'y');
 title(tl, 'Varför december-viktningen ger lägre prisfel (utvärderingsperioden)');
-exportgraphics(gcf, fullfile(par.resultsDir, 'fig22_dec_why.png'), 'Resolution', 150);
+exportgraphics(gcf, fullfile(par.resultsDir, 'fig28_dec_why.png'), 'Resolution', 150);
 
-%% fig23: felet som funktion av wND, en linje per exponent b
-figure(23); clf; set(gcf, 'Color', 'w', 'Position', [100 100 1150 440]);
+%% fig29: felet som funktion av wND, en linje per exponent b
+figure(29); clf; set(gcf, 'Color', 'w', 'Position', [100 100 1150 440]);
 tl = tiledlayout(1, 2, 'TileSpacing', 'compact');
 per = {D.bestV, D.scoreE}; perName = {'Valperioden (här väljs wND, b och \lambda)', 'Utvärderingsperioden'};
 for k = 1:2
@@ -142,10 +142,10 @@ for k = 1:2
   legend('Location', 'north', 'Box', 'off');
 end
 title(tl, 'w_j = T_j^b \cdot (1 för december, annars wND), \lambda_Q och \lambda_S valda för varje (b, wND)');
-exportgraphics(gcf, fullfile(par.resultsDir, 'fig23_dec_wnd.png'), 'Resolution', 150);
+exportgraphics(gcf, fullfile(par.resultsDir, 'fig29_dec_wnd.png'), 'Resolution', 150);
 
-%% fig24: totala straffet lambdaQ x lambdaS för den valda profilen (b = 1, wND = 0,3)
-figure(24); clf; set(gcf, 'Color', 'w', 'Position', [100 100 1150 800]);
+%% fig30: totala straffet lambdaQ x lambdaS för den valda profilen (b = 1, wND = 0,3)
+figure(30); clf; set(gcf, 'Color', 'w', 'Position', [100 100 1150 800]);
 tl = tiledlayout(2, 2, 'TileSpacing', 'compact');
 lq = log10(D.gridQ); ls = log10(D.gridS);
 H = {D.scoreV(:, :, D.iCfW, D.iCfB), D.lamE};
@@ -186,9 +186,9 @@ style(ax); grid on; legend('Location', 'north', 'Box', 'off'); ylim([-0.1 0.1]);
 xlabel('log_{10} \lambda_S'); ylabel('Skillnad mot \lambda_S = 10^6 [bp]');
 title(sprintf('\\lambda_S, med \\lambda_Q = 10^{%g}', lq(iq0)));
 title(tl, 'Straffen för december-viktningen (b = 1, wND = 0,3); färgskalan visar minimum till minimum + 2 bp');
-exportgraphics(gcf, fullfile(par.resultsDir, 'fig24_dec_lambda.png'), 'Resolution', 150);
+exportgraphics(gcf, fullfile(par.resultsDir, 'fig30_dec_lambda.png'), 'Resolution', 150);
 
-fprintf('Figurer sparade i %s (fig21-fig24)\n', par.resultsDir);
+fprintf('Figurer sparade i %s (fig27-fig30)\n', par.resultsDir);
 
 %% Hjälpfunktioner
 function c = hex(h)

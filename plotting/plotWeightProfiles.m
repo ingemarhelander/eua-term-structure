@@ -1,9 +1,9 @@
 %% plotWeightProfiles.m - Figurer för släta viktprofiler på OIS (scripts/tuneWeightProfiles.m)
 % Läser results/weightProfiles.mat, så sökningen behöver inte köras om.
 % Kan köras från vilken mapp som helst.
-%   fig15: kriteriet (bästa lambda per profil) mot gamma, en kurva per Tc,
+%   fig21: kriteriet (bästa lambda per profil) mot gamma, en kurva per Tc,
 %          w_i = min(T_i/Tc, 1)^gamma. gamma > 0: korta OIS får större fel.
-%   fig16: leave-one-out-RMSE per OIS-löptid på testperioden, vinnaren
+%   fig22: leave-one-out-RMSE per OIS-löptid på testperioden, vinnaren
 %          enligt RMSE mot lika vikter
 
 clc;
@@ -15,8 +15,8 @@ nK = numel(S.crit);
 critText = struct('RMSE', 'RMSE alla OIS', 'lang', 'RMSE OIS med T \geq 1 år', ...
                   'pris', 'RMSE i pris (A\cdote)');
 
-%% fig15: kriteriet mot gamma per Tc
-figure(15); clf;
+%% fig21: kriteriet mot gamma per Tc
+figure(21); clf;
 tiledlayout(1, nK, 'TileSpacing', 'compact');
 fam = S.prm(:, 1); Tc = S.prm(:, 2); g = S.prm(:, 3);
 TcList = unique(Tc(fam == 1));
@@ -47,9 +47,9 @@ for k = 1:nK
   if k == 1, legend('Location', 'best'); end
 end
 sgtitle('Leave-one-out OIS, w_i = min(T_i/T_c, 1)^\gamma, bästa \lambda_1 per profil');
-exportgraphics(gcf, fullfile(par.resultsDir, 'fig15_profiles.png'), 'Resolution', 150);
+exportgraphics(gcf, fullfile(par.resultsDir, 'fig21_profiles.png'), 'Resolution', 150);
 
-%% fig16: per löptid på testperioden, RMSE-vinnaren mot lika vikter
+%% fig22: per löptid på testperioden, RMSE-vinnaren mot lika vikter
 info = S.infoTe;
 [ten, ~, ti] = unique(info.tenor);
 T = accumarray(ti, info.T, [], @median);
@@ -58,7 +58,7 @@ for c = 1:2
   r(:, c) = 1e4*sqrt(accumarray(ti, S.eTe(:, c).^2, [], @(x) mean(x, 'omitnan')));
 end
 keep = ~all(isnan(r), 2) & r(:, 1) > 0;
-figure(16); clf;
+figure(22); clf;
 bar(r(keep, :));
 lab = arrayfun(@(t) sprintf('%.2g', t), T(keep), 'UniformOutput', false);
 set(gca, 'XTickLabel', lab); grid on;
@@ -66,6 +66,6 @@ xlabel('OIS-löptid [år]'); ylabel('RMSE [bp]');
 legend(sprintf('%s, \\lambda_1 = %.2g', S.cName{1}, S.cL(1)), ...
        sprintf('lika vikter, \\lambda_1 = %.2g', S.cL(2)), 'Location', 'northeast');
 title(sprintf('Leave-one-out OIS per löptid, testperioden (DM = %.2f, p = %.3f)', S.dm(1, 1), S.dm(1, 2)));
-exportgraphics(gcf, fullfile(par.resultsDir, 'fig16_profiles_tenor.png'), 'Resolution', 150);
+exportgraphics(gcf, fullfile(par.resultsDir, 'fig22_profiles_tenor.png'), 'Resolution', 150);
 
-fprintf('Figurer sparade i %s (fig15, fig16)\n', par.resultsDir);
+fprintf('Figurer sparade i %s (fig21, fig22)\n', par.resultsDir);

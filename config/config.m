@@ -44,6 +44,9 @@ par.lambdaQ    = 10^2.25;  % lambda_2, vald med tuneWeightsFut för vikterna ova
 par.lambdaS    = 1e6;      % vikt på spotfelet z_S, vald med tuneWeightsFut
 par.gQ         = [];       % vikt på f''^2
 
+% Utvärdering: Diebold-Mariano (runDM, rapport ekv 24)
+par.dmBands    = [0 0.5 1 2 3 5 8];    % löptidsband [år], samma som fig10 (futures) och fig13 (OIS) i plotMethods
+
 % Val av straffvikter (tuneLambda, rapport 4.5)
 par.looStep    = 10;       % var looStep:e träningsdag används (looOis är långsam)
 par.gridR      = 10.^(3:9);
