@@ -21,7 +21,7 @@
 %
 % Skriver ut tabellerna och en kort sammanfattning, sparar allt i
 % results/robustDM.mat och figuren fig34_dm_spread.png (splinens fördel
-% i prissteg mot halva bid-ask-spreaden per löptidsband).
+% delat med halva bid-ask-spreaden per löptidsband).
 
 clearvars -except data; clc;
 root = fileparts(fileparts(mfilename('fullpath')));   % repots rot
@@ -279,33 +279,52 @@ save(fullfile(par.resultsDir, 'robustDM.mat'), 'robust');
 fprintf('\nSparat: %s\n', fullfile(par.resultsDir, 'robustDM.mat'));
 
 %% 34. Splinens fördel jämfört med halva bid-ask-spreaden, testperioden
-% Staplar som i fig33 (plotDM): splinens fördel i prissteg, -imp_eur_t/tick
-% på alla observationer i masken, positiv = splinen bättre, en stapel per
-% jämförelse och samma färger. Svarta korta linjer vid ± medianen av halva
-% spreaden i bandet: en stapel innanför linjerna är en skillnad som är
-% mindre än marknadens egen osäkerhet i priset.
+% Splinens fördel delat med medianen av halva spreaden i bandet, en stapel
+% per jämförelse, samma band, färger och mellanrum före "alla" som fig33
+% (plotDM). Fördelen är -imp_eur_t_valid, räknad bara på observationer med
+% giltig spread, så att täljare och nämnare har samma underlag; positivt =
+% splinen bättre. Den streckade linjen vid 1 är en skillnad lika stor som
+% halva spreaden: en stapel under linjen är en skillnad som är mindre än
+% marknadens egen osäkerhet i priset. Värdet står vid varje stapel så att
+% även de små staplarna går att läsa.
 cmpColor = {[244 114 48]/255, [0 184 148]/255};    % #f47230, #00b894 (som fig33)
-adv = [-B.spread.imp_eur_t, -D.spread.imp_eur_t] / tick;
-medTicks = B.spread.halfSpreadMed_ticks;            % samma mask för båda jämförelserna
+ratio = [-B.spread.imp_eur_t_valid, -D.spread.imp_eur_t_valid] ./ B.spread.halfSpreadMed;  % samma spread för båda
 x = [1:nR-1, nR + 0.5];                             % mellanrum före "alla"
 
 fig = newFigure(1000, 480);
 ax = axes(fig); hold(ax, 'on'); box(ax, 'on'); grid(ax, 'on');
-hb = bar(ax, x, adv, 0.8, 'EdgeColor', 'none');
+hb = bar(ax, x, ratio, 0.8, 'EdgeColor', 'none');
 for c = 1:2, hb(c).FaceColor = cmpColor{c}; end
 yline(ax, 0, 'Color', [0.3 0.3 0.3]);
+yline(ax, 1, '--', '= halva bid–ask-spreaden', 'Color', [0.2 0.2 0.2], ...
+  'LabelHorizontalAlignment', 'right', 'LabelVerticalAlignment', 'top', 'FontSize', 9);
 xline(ax, nR - 0.25, ':', 'Color', [0.6 0.6 0.6]);  % skiljer banden från "alla"
-for i = 1:nR
-  for sgn = [-1 1]
-    hs = plot(ax, x(i) + [-0.42 0.42], sgn * medTicks(i) * [1 1], 'k-', 'LineWidth', 2);
+
+% y-axeln från strax under det minsta värdet till lite över 1 (referenslinjen)
+yl = [min([ratio(:); 0]) - 0.08, max([ratio(:); 1]) + 0.25];
+ylim(ax, yl);
+off = 0.015 * diff(yl);
+xc = vertcat(hb.XEndPoints)';                       % nR x jämförelse
+for c = 1:2
+  for i = 1:nR
+    if isnan(ratio(i, c)), continue; end
+    if ratio(i, c) >= 0
+      text(ax, xc(i, c), ratio(i, c) + off, svNum(ratio(i, c), '%.2f'), ...
+        'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom', 'FontSize', 8);
+    else
+      text(ax, xc(i, c), ratio(i, c) - off, svNum(ratio(i, c), '%.2f'), ...
+        'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', 'FontSize', 8);
+    end
   end
 end
 xticks(ax, x); xticklabels(ax, bandName(rows));
 xlim(ax, [x(1) - 0.6, x(end) + 0.6]);
-ylabel(ax, 'Splinens fördel [prissteg]');
+yticklabels(ax, arrayfun(@(v) svNum(v, '%g'), yticks(ax), 'UniformOutput', false));   % decimalkomma
+ylabel(ax, 'Splinens fördel / halva bid–ask-spreaden');
 title(ax, 'Splinens fördel jämfört med halva bid–ask-spreaden');
 subtitle(ax, sprintf('futures, testperioden %s (%d dagar)', period, nTest));
-legend([hb, hs], {mth.name, '± halva bid–ask-spreaden (median)'}, 'Location', 'northwest');
+legend(hb, {mth.name}, 'Location', 'northwest');
+ax.Toolbar.Visible = 'off';                         % annars varnar exportgraphics för verktygsfältet
 exportgraphics(fig, fullfile(par.resultsDir, 'fig34_dm_spread.png'), 'Resolution', 300);
 fprintf('Sparat: %s\n', fullfile(par.resultsDir, 'fig34_dm_spread.png'));
 
