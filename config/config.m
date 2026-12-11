@@ -55,6 +55,8 @@ par.gQ         = [];       % vikt på f''^2: konstant, viktad krökning bara i s
 
 % Utvärdering: Diebold-Mariano (runDM, rapport ekv 24)
 par.dmBands    = [0 0.5 1 2 3 5 8];    % löptidsband [år], samma som fig10 (futures) och fig13 (OIS) i plotMethods
+par.contractSize = 1000;   % utsläppsrätter per ICE EUA-futures (1 lot = 1 000 EUA, tick 0,01 €/t
+                           % = 10 €/lot enligt ICE:s produktspecifikation), till euromåttet i runDM
 
 % Val av straffvikter (tuneLambda, rapport 4.5)
 par.looStep    = 10;       % var looStep:e träningsdag används (looOis är långsam)

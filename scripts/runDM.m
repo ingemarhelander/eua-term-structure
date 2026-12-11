@@ -17,8 +17,16 @@
 % errOis jämförs spline och bootstrap på sin egen gemensamma mask i
 % stället. Kan köras från vilken mapp som helst.
 %
+% För futures kompletteras DM med ett mått på hur stor skillnaden är i
+% euro (Söderbäck, Blomvall & Singull 2022, Entropy 24(1) 95): felen räknas
+% om till €/t, F̄ - F̂ = F̄(1 - exp(-err)) med err = ln F̄ - ln F̂, på samma
+% gemensamma mask, och dmImprovement(d̄) = sqrt(2/pi)*sqrt(d̄) ger den
+% genomsnittliga förbättringen i €/t (negativ = splinen bättre), per
+% kontrakt (par.contractSize) och i ticks (0,01 €/t). DM, alpha och p
+% räknas fortfarande på felen i ln F, som i rapporten.
+%
 % Sparar underlaget för plotDM (testdagarnas förlustskillnad d_t för bandet
-% "alla" samt DM-resultatet per band) i results/dm.mat.
+% "alla" samt DM-resultatet och euromåttet per band) i results/dm.mat.
 
 clearvars -except data; clc;
 root = fileparts(fileparts(mfilename('fullpath')));   % repots rot
@@ -57,17 +65,28 @@ for m = 1:numel(mth)
   errRefFut{m}(~okFut) = NaN;
 end
 
+% Felen i euro per ton: F̄ - F̂ = F̄(1 - exp(-err)), err = ln F̄ - ln F̂
+% (looFutures). Samma mask som ovan, eftersom NaN i err följer med.
+Fbar = data.fut.price;
+eurSpline = Fbar .* (1 - exp(-errSpline));
+eurRefFut = cellfun(@(e) Fbar .* (1 - exp(-e)), errRefFut, 'UniformOutput', false);
+eur = struct('contractSize', par.contractSize, 'tick', 0.01);   % tick: 0,01 €/t (ICE)
+
 fprintf('\n=== Diebold-Mariano: futures leave-one-out ===\n');
 dmFut = struct();
 for m = 1:numel(mth)
   fprintf('\n--- spline mot %s ---\n', mth(m).name);
   for per = periods'
     fprintf('%s (%s):\n', per{1}, periodStr(data.dates(per{2})));
-    [tab, d, raw] = dmTable(errSpline(per{2}, :), errRefFut{m}(per{2}, :), Tfut(per{2}, :), par.dmBands, labels);
+    eur.errA = eurSpline(per{2}, :); eur.errB = eurRefFut{m}(per{2}, :);
+    [tab, d, raw] = dmTable(errSpline(per{2}, :), errRefFut{m}(per{2}, :), Tfut(per{2}, :), par.dmBands, labels, eur);
     disp(tab);
     if strcmp(per{1}, 'test')                     % underlag till plotDM (oavrundat), se nedan
       dmFut.(mth(m).name) = struct('d', d(:, end), 'band', raw.band, 'DM', raw.DM, ...
-        'alpha', raw.alpha, 'p', raw.p, 'days', raw.days, 'lag', raw.lag);
+        'alpha', raw.alpha, 'p', raw.p, 'days', raw.days, 'lag', raw.lag, ...
+        'dBarEur2', raw.dBarEur2, 'impEurT', raw.impEurT, ...
+        'impEurContract', raw.impEurContract, 'impTicks', raw.impTicks, ...
+        'seEur2', raw.seEur2, 'impEurLo', raw.impEurLo, 'impEurHi', raw.impEurHi);
     end
   end
 end
@@ -145,7 +164,7 @@ switch tok{2}
 end
 end
 
-function [tab, d, raw] = dmTable(errA, errB, T, bandEdges, labels)
+function [tab, d, raw] = dmTable(errA, errB, T, bandEdges, labels, eur)
 % DMTABLE days (dagar i DM-testet), nObs, RMSE [bp] för båda metoderna och
 % Diebold-Mariano-test (DM, alpha, p, lag), en rad per löptidsband
 % (bandEdges) samt en rad "alla" (alla kontrakt/löptider, oavsett band).
@@ -153,6 +172,11 @@ function [tab, d, raw] = dmTable(errA, errB, T, bandEdges, labels)
 % d (dagar x band, sista kolumnen "alla") är den dagliga förlustdifferensen,
 % till plotDM. raw är samma band/days/DM/alpha/p/lag som tab, men
 % oavrundat (tab avrundas bara för utskriften), till dm.mat.
+% eur (valfri, bara futures): struct med errA, errB (felen i €/t),
+% contractSize och tick [€/t]. Ger kolumnerna dBar_eur2 (d̄ i €²/t²),
+% imp_eur_t (dmImprovement, €/t), imp_eur_contract och imp_ticks. raw får
+% dessutom seEur2 (Newey-West-standardfel för d̄ i €²/t²) och impEurLo,
+% impEurHi (95 %-intervallet för d̄ omräknat till €/t), till plotDM.
 d = [dmLossDiff(errA, errB, T, bandEdges), dmLossDiff(errA, errB, T, [0 inf])];
 nB = size(d, 2);
 rows = [labels(:); {'alla'}];
@@ -175,4 +199,26 @@ tab = table(string(rows), daysV, nObs, round(rmseA, 1), round(rmseB, 1), round(D
   round(alphaV, 3), round(pVal, 3), lagV, 'VariableNames', ...
   {'band', 'days', 'nObs', 'RMSE_spline_bp', 'RMSE_ref_bp', 'DM', 'alpha', 'p', 'lag'});
 raw = struct('band', string(rows), 'days', daysV, 'DM', DM, 'alpha', alphaV, 'p', pVal, 'lag', lagV);
+if nargin < 6, return; end
+
+% Euromåttet: d_t i €²/t² per band och "alla", d̄ över samma dagar som DM
+% (dieboldMariano tar bort NaN-dagar), omräknat till förbättring i €/t
+dEur = [dmLossDiff(eur.errA, eur.errB, T, bandEdges), dmLossDiff(eur.errA, eur.errB, T, [0 inf])];
+dBarEur2 = nan(nB, 1); seEur2 = nan(nB, 1);
+for b = 1:nB
+  sE = dieboldMariano(dEur(:, b));
+  dBarEur2(b) = sE.dBar; seEur2(b) = sE.se;          % se: Newey-West, som för DM
+end
+impEurT = dmImprovement(dBarEur2);
+% 95 %-intervall för d̄ i €²/t², räknat om till €/t med dmImprovement
+% (monoton, så ändpunkterna avbildas på ändpunkterna)
+impEurLo = dmImprovement(dBarEur2 - 1.96*seEur2);
+impEurHi = dmImprovement(dBarEur2 + 1.96*seEur2);
+impEurContract = impEurT * eur.contractSize;
+impTicks = impEurT / eur.tick;
+tab = [tab, table(round(dBarEur2, 4), round(impEurT, 3), round(impEurContract, 1), round(impTicks, 1), ...
+  'VariableNames', {'dBar_eur2', 'imp_eur_t', 'imp_eur_contract', 'imp_ticks'})];
+raw.dBarEur2 = dBarEur2; raw.impEurT = impEurT;
+raw.impEurContract = impEurContract; raw.impTicks = impTicks;
+raw.seEur2 = seEur2; raw.impEurLo = impEurLo; raw.impEurHi = impEurHi;
 end
