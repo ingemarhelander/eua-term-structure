@@ -15,6 +15,7 @@ function day = selectDay(data, k, par)
 %   day.fut.F       nq x 1 avräkningspriser
 %   day.fut.T       nq x 1 löptid [år], stigande
 %   day.fut.idx     nq x 1 kolumnindex i data.fut
+%   day.fut.isDec   nq x 1 true för decemberkontrakt
 %   day.ois.K       nO x 1 noterade OIS-räntor (decimalform)
 %   day.ois.T       nO x 1 löptid = sista betalningen [år], stigande
 %   day.ois.sched   nO x 1 struct-array från oisSchedule (t0, tPay, delta)
@@ -29,7 +30,8 @@ T = days(data.fut.expiry - day.date) / 365;
 idx = find(~isnan(F) & F > 0 & T >= par.minT);
 [~, o] = sort(T(idx));
 idx = idx(o)';
-day.fut = struct('F', F(idx)', 'T', T(idx)', 'idx', idx);
+day.fut = struct('F', F(idx)', 'T', T(idx)', 'idx', idx, ...
+                 'isDec', month(data.fut.expiry(idx)) == 12);
 
 % OIS
 if isfield(data, 'ois')

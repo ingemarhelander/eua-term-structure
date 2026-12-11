@@ -6,9 +6,10 @@ function sp = splineMatrices(knots, gFun)
 %
 % Indata:
 %   knots  (n+1) x 1, stigande, knots(1) = 0
-%   gFun   valfri vikt på f''^2 som funktion av tau, t.ex.
-%          @(tau) exp(-max(2 - tau, 0)) för lägre vikt de två första åren.
-%          Vikten sätts konstant per intervall (värdet i mitten). [] = ettor.
+%   gFun   valfri vikt g på f''^2 som funktion av tau (vektoriserad), t.ex.
+%          LSExp @(tau) 4.^min(tau - 2, 0) (Blomvall 2017). [] = ettor.
+%          h(xi) = int g(tau) f''(tau)^2 dtau integreras numeriskt per
+%          intervall, så vikten får variera inom ett intervall.
 % Utdata:
 %   sp.knots  (n+1) x 1
 %   sp.n      antal intervall
@@ -19,18 +20,26 @@ function sp = splineMatrices(knots, gFun)
 knots = knots(:);
 n = numel(knots) - 1;
 D = diff(knots);
+% Viktade moment m(k, j+1) = int_0^D(k) g(kappa_k + s) s^j ds, j = 0, 1, 2.
+% f'' = 2c + 6ds, så int g f''^2 = [c d] * [4m0 12m1; 12m1 36m2] * [c d]'.
 if nargin < 2 || isempty(gFun)
-  g = ones(n, 1);
+  m = [D, D.^2/2, D.^3/3];
 else
-  g = gFun((knots(1:n) + knots(2:end)) / 2);
+  m = zeros(n, 3);
+  for k = 1:n
+    for j = 0:2
+      m(k, j+1) = integral(@(s) gFun(knots(k) + s) .* s.^j, 0, D(k), ...
+                           'RelTol', 1e-10, 'AbsTol', 1e-14);
+    end
+  end
 end
 
 H = zeros(4*n);
 Aeq = zeros(3*(n-1), 4*n);
 for k = 1:n
   i = 4*k - 3;                                       % index för a_k
-  H(i+2:i+3, i+2:i+3) = g(k) * [4*D(k)    6*D(k)^2;  % block för (c_k, d_k)
-                                6*D(k)^2 12*D(k)^3];
+  H(i+2:i+3, i+2:i+3) = [ 4*m(k,1) 12*m(k,2);       % block för (c_k, d_k)
+                         12*m(k,2) 36*m(k,3)];
   if k < n                                           % knut mellan k och k+1
     r = 3*k - 2;
     Aeq(r,   i:i+4)           = [1 D(k) D(k)^2 D(k)^3 -1];  % f

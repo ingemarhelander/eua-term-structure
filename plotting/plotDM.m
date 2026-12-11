@@ -1,0 +1,117 @@
+%% plotDM.m - Diebold-Mariano: kumulativ förlustskillnad över tid (rapport 4.6, ekv 24)
+% Läser results/dm.mat (runDM): testdagarnas datum, den dagliga
+% förlustdifferensen d_t för löptidsbandet "alla" och DM-resultatet per
+% band, för spline mot bootstrap och spline mot diskretiserad, för
+% futures och (om den beräknades i runDM) OIS.
+%   fig15: kumulativ summa av d_t över testdagarna, en linje per
+%          jämförelse, en panel för futures och en för OIS om den finns.
+%          En stadigt fallande kurva betyder att splinen är bättre hela
+%          tiden, ett enstaka hopp att skillnaden kommer från enstaka
+%          dagar. Lodräta linjer vid decemberkontraktens förfallodagar
+%          visar om hopp hänger ihop med förfallen.
+%   fig16: alfa (P(spline bättre än referensmetoden), ekv 24) per
+%          löptidsband för futures, en stapel per jämförelse (valfri).
+% Kan köras från vilken mapp som helst.
+
+clearvars -except data; clc;
+root = fileparts(fileparts(mfilename('fullpath')));   % repots rot
+addpath(fullfile(root, 'src'), fullfile(root, 'config'));
+par = config();
+dmFile = fullfile(par.resultsDir, 'dm.mat');
+if ~isfile(dmFile)
+  error('plotDM:file', '%s saknas. Kör runDM.m först.', dmFile);
+end
+dm = load(dmFile);
+if ~exist('data', 'var'), data = getData(par); end
+
+% Jämförelserna: namn (fält i dm.fut/dm.ois) och referensmetodens färg,
+% samma som i plotMethods (referenspalettens ordning)
+cmp = struct( ...
+  'name',  {'bootstrap', 'diskretiserad'}, ...
+  'color', {[244 114 48]/255, [0 184 148]/255});    % #f47230, #00b894
+
+panels = struct('field', 'fut', 'name', 'futures');
+if isfield(dm, 'ois')
+  panels(2) = struct('field', 'ois', 'name', 'OIS');
+end
+
+period = sprintf('%s – %s', string(dm.dates(1), 'yyyy-MM-dd'), string(dm.dates(end), 'yyyy-MM-dd'));
+
+% Decemberkontraktens förfallodagar inom testperioden (data.fut.expiry är
+% konstant per kontrakt, inte per dag), för att se om hopp i kurvan
+% hänger ihop med förfallen
+decExpiry = unique(data.fut.expiry(month(data.fut.expiry) == 12));
+decExpiry = decExpiry(decExpiry >= dm.dates(1) & decExpiry <= dm.dates(end));
+
+%% 15. Kumulativ förlustskillnad över testdagarna (ekv 24), futures och OIS
+fig = newFigure(1200, 480);
+tl = tiledlayout(fig, 1, numel(panels), 'TileSpacing', 'compact', 'Padding', 'compact');
+for pn = 1:numel(panels)
+  ax = nexttile(tl); hold(ax, 'on'); box(ax, 'on'); grid(ax, 'on');
+  for e = 1:numel(decExpiry)
+    xline(ax, decExpiry(e), 'Color', [0.9 0.9 0.9]);
+  end
+  yline(ax, 0, 'Color', [0.76 0.76 0.76]);
+  res = dm.(panels(pn).field);
+  h = gobjects(0); leg = {};
+  for c = 1:numel(cmp)
+    if ~isfield(res, cmp(c).name), continue; end
+    r = res.(cmp(c).name);
+    dt = r.d; dt(isnan(dt)) = 0;                     % NaN-dagar räknas som 0 i cumsum
+    y = 1e8 * cumsum(dt);                            % ln F -> bp: (1e4)^2
+    h(end+1) = plot(ax, dm.dates, y, 'Color', cmp(c).color, 'LineWidth', 1.5); %#ok<AGROW>
+    leg{end+1} = sprintf('spline − %s (α = %s, DM = %s)', cmp(c).name, ...
+      svNum(r.alpha(end), '%.2f'), svNum(r.DM(end), '%.1f'));                 %#ok<AGROW>
+  end
+  legend(h, leg, 'Location', 'best');
+  xlim(ax, [dm.dates(1) dm.dates(end)]);
+  ylabel(ax, 'Kumulativ Σ(ε²_{spline} − ε²_{ref}) [bp²]');
+  title(ax, panels(pn).name);
+  subtitle(ax, 'nedåt = splinen bättre');
+end
+title(tl, 'Diebold–Mariano: kumulativ förlustskillnad');
+subtitle(tl, ['testperioden ' period]);
+exportgraphics(fig, fullfile(par.resultsDir, 'fig15_dm_cumulative.png'));
+
+%% 16 (valfri). Alfa per löptidsband, futures. Tomma band (ingen observation
+% i testperioden, t.ex. 5-8 år eftersom det längsta kontraktet aldrig
+% lämnas ut) ritas inte.
+nBand = numel(dm.bandEdges) - 1;
+alphaMat = nan(nBand, numel(cmp));
+daysMat = nan(nBand, numel(cmp));
+for c = 1:numel(cmp)
+  alphaMat(:, c) = dm.fut.(cmp(c).name).alpha(1:nBand);
+  daysMat(:, c) = dm.fut.(cmp(c).name).days(1:nBand);
+end
+keep = ~all(daysMat == 0 | isnan(alphaMat), 2);
+alphaMat = alphaMat(keep, :);
+daysVal = max(daysMat(keep, :), [], 2, 'omitnan');
+edgesLo = dm.bandEdges(1:end-1)'; edgesLo = edgesLo(keep);
+edgesHi = dm.bandEdges(2:end)'; edgesHi = edgesHi(keep);
+bandLabels = arrayfun(@(lo, hi, n) sprintf('%s–%s år (n = %d)', ...
+  svNum(lo, '%g'), svNum(hi, '%g'), n), edgesLo, edgesHi, daysVal, 'UniformOutput', false);
+
+fig = newFigure(900, 420);
+ax = axes(fig); hold(ax, 'on'); box(ax, 'on'); grid(ax, 'on');
+hb = bar(ax, categorical(bandLabels, bandLabels), alphaMat, 0.7, 'EdgeColor', 'none');
+for c = 1:numel(cmp), hb(c).FaceColor = cmp(c).color; end
+yline(ax, 0.5, '--', 'Color', [0.4 0.4 0.4]);                   % lika bra
+yline(ax, 0.05, ':', 'Color', [0.76 0.76 0.76]);
+yline(ax, 0.95, ':', 'Color', [0.76 0.76 0.76]);
+ylim(ax, [0 1]);
+ylabel(ax, 'α = P(spline bättre)');
+title(ax, 'Diebold–Mariano: α per löptidsband, futures');
+subtitle(ax, ['testperioden ' period]);
+legend(hb, {cmp.name}, 'Location', 'best');
+exportgraphics(fig, fullfile(par.resultsDir, 'fig16_dm_alpha.png'));
+
+function s = svNum(x, fmt)
+% Svensk decimalkomma i stället för punkt, t.ex. till legendtexter
+s = strrep(sprintf(fmt, x), '.', ',');
+end
+
+function fig = newFigure(w, h)
+% Ny figur med ljust tema (så att sparade bilder fungerar i rapporten)
+fig = figure('Position', [100 100 w h]);
+try theme(fig, 'light'); catch, end      % theme finns från R2025a
+end
