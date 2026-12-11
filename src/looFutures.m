@@ -5,10 +5,11 @@ function e = looFutures(day, Rfut, par)
 % på resten och prissätt kontrakt j. Första och sista kontraktet utesluts
 % inte (NaN), eftersom kurvan då skulle extrapoleras.
 %   e_j = ln F_j - ln F*_{-j}(T_j),  F* = S*exp(zS + R(T_j) - Q(T_j))
-% Felet i yield-enheter (ekv 21) är e_j / T_j.
+% Felet i yield-enheter (ekv 21) är e_j / T_j. Vikterna (futWeights) räknas
+% på dagens alla kontrakt och behålls för de kvarvarande, som i looFutGrid.
 %
 % Indata:
-%   day     från selectDay (använder S, fut.F, fut.T)
+%   day     från selectDay (använder S, fut.F, fut.T, fut.isDec)
 %   Rfut    nq x 1, R(T_j)
 %   par     inställningar
 % Utdata:
@@ -18,9 +19,10 @@ F = day.fut.F;
 T = day.fut.T;
 nq = numel(T);
 e = nan(nq, 1);
+w = futWeights(day.fut, par);
 for j = 2:nq-1
   keep = [1:j-1, j+1:nq];
-  fut = struct('F', F(keep), 'T', T(keep));
+  fut = struct('F', F(keep), 'T', T(keep), 'w', w(keep));
   [curve, ~, zS] = fitConvYield(fut, day.S, Rfut(keep), par);
   Q = splineIntegral(curve.sp, T(j)) * curve.xi;
   e(j) = log(F(j)) - (log(day.S) + zS + Rfut(j) - Q);

@@ -35,8 +35,13 @@ par.lambdaQDisc = 1e3;     % vald med tuneLambdaDisc (RMSE futures 9,78 bp yield
 par.lambdaSDisc = 1e4;     % vald med tuneLambdaDisc
 
 % Steg 2: convenience yield (futures)
-par.lambdaQ    = 1e3;      % lambda_2, vald med tuneLambda (RMSE futures 9,8 bp yield)
-par.lambdaS    = 1e4;      % vikt på spotfelet z_S, vald med tuneLambda (påverkar knappt)
+% Vikter på futuresfelen: "december wND=0.3" ur tuneWeightsFut, bäst på
+% prisfelet (LOO-RMSE ln F 7,82 bp utvärdering mot 8,42 med lika vikter).
+% w_j = T_j * (1 för decemberkontrakt, annars 0,3), normeras per dag (futWeights).
+% [] = lika vikter i yield.
+par.futWeights = @(fut) fut.T(:) .* (fut.isDec(:) + 0.3*~fut.isDec(:));
+par.lambdaQ    = 10^2.25;  % lambda_2, vald med tuneWeightsFut för vikterna ovan (kriterium ln F)
+par.lambdaS    = 1e6;      % vikt på spotfelet z_S, vald med tuneWeightsFut
 par.gQ         = [];       % vikt på f''^2
 
 % Val av straffvikter (tuneLambda, rapport 4.5)
