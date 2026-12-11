@@ -3,18 +3,19 @@ function [curve, z, zS] = fitConvYield(fut, S, Rfut, par)
 %
 % Implicit yield (ekv 18):  qbar_j = R(T_j)/T_j - ln(F_j/S)/T_j
 % Problem (ekv 19 med spotfel):
-%   min  xi'*H*xi + 1/2 lambdaQ*z'*z + 1/2 lambdaS*zS^2
+%   min  xi'*H*xi + 1/2 lambdaQ*sum w_j z_j^2 + 1/2 lambdaS*zS^2
 %   då   Aeq*xi = 0
 %        (1/T_j) * L(T_j)*xi = qbar_j - z_j + zS/T_j,  j = 1..nq
 % zS = proportionellt fel i spotpriset (sant spotpris = S*exp(zS)).
+% w_j = vikt per kontrakt: fut.w om fältet finns, annars futWeights(fut, par).
 % Konvext QP med bara likhetsvillkor -> lös KKT-systemet med "\".
 % Knutar i 0 och i futures förfall. Kräver minst två kontrakt.
 %
 % Indata:
-%   fut   struct med F (nq x 1) och T (nq x 1, stigande)
+%   fut   struct med F (nq x 1) och T (nq x 1, stigande), isDec, valfritt w
 %   S     spotpris
 %   Rfut  nq x 1, R(T_j) från steg 1
-%   par   använder lambdaQ, lambdaS, gQ
+%   par   använder lambdaQ, lambdaS, gQ, futWeights
 % Utdata:
 %   curve  struct med fälten sp, xi
 %   z      nq x 1 fel i yield-enheter
@@ -26,9 +27,10 @@ sp = splineMatrices([0; T], par.gQ);
 nX = 4*sp.n;
 nC = size(sp.Aeq, 1);
 qbar = Rfut(:)./T - log(fut.F(:)/S)./T;                      % ekv 18
+if isfield(fut, 'w'), w = fut.w(:); else, w = futWeights(fut, par); end
 
 % x = [xi; z; zS]:  min 1/2 x'*G*x  då  A*x = b
-G = blkdiag(2*sp.H, par.lambdaQ*eye(nq), par.lambdaS);
+G = blkdiag(2*sp.H, par.lambdaQ*diag(w), par.lambdaS);
 A = [sp.Aeq,                      zeros(nC, nq+1);
      splineIntegral(sp, T) ./ T,  eye(nq),  -1./T];
 b = [zeros(nC, 1); qbar];

@@ -36,8 +36,13 @@ par.lambdaQDisc = 1e3;     % vald med tuneLambdaDisc (RMSE futures 9,78 bp yield
 par.lambdaSDisc = 1e4;     % vald med tuneLambdaDisc
 
 % Steg 2: convenience yield (futures)
-par.lambdaQ    = 1e3;      % lambda_2, vald med tuneLambda (RMSE futures 9,8 bp yield)
-par.lambdaS    = 1e4;      % vikt på spotfelet z_S, vald med tuneLambda (påverkar knappt)
+% Vikter på futuresfelen: "december wND=0.3" ur tuneWeightsFut, bäst på
+% prisfelet (LOO-RMSE ln F 7,82 bp utvärdering mot 8,42 med lika vikter).
+% w_j = T_j * (1 för decemberkontrakt, annars 0,3), normeras per dag (futWeights).
+% [] = lika vikter i yield.
+par.futWeights = @(fut) fut.T(:) .* (fut.isDec(:) + 0.3*~fut.isDec(:));
+par.lambdaQ    = 10^2.25;  % lambda_2, vald med tuneWeightsFut för vikterna ovan (kriterium ln F)
+par.lambdaS    = 1e6;      % vikt på spotfelet z_S, vald med tuneWeightsFut
 par.gQ         = [];       % vikt på f''^2
 
 % Utvärdering: Diebold-Mariano (runDM, rapport ekv 24)
@@ -48,4 +53,17 @@ par.looStep    = 10;       % var looStep:e träningsdag används (looOis är lå
 par.gridR      = 10.^(3:9);
 par.gridQ      = 10.^(0:8);
 par.gridS      = 10.^(-2:6);
+
+% Val av lambdaR och bandvikter oisWeights (tuneWeightsOis, leave-one-out på OIS)
+par.gridWR     = 10.^(4:0.1:6);          % lambdaR
+par.gridW      = 10.^(-1.5:0.25:1.5);    % w för alla band utom det sista (som är 1)
+
+% Släta viktprofiler för OIS (tuneWeightProfiles), profilerna står i skriptet
+par.gridPR     = 10.^(3:0.25:8);         % lambdaR
+par.looStepP   = 5;                      % var looStepP:e träningsdag (ca 20 min med 14 kärnor)
+
+% Val av lambdaQ, lambdaS och vikter för futures (tuneWeightsFut), profilerna står i skriptet
+par.gridFQ     = 10.^(0:0.25:6);         % lambdaQ
+par.gridFS     = 10.^(0:6);              % lambdaS
+par.looStepF   = 5;                      % var looStepF:e träningsdag
 end
