@@ -85,7 +85,7 @@ subplot(1, 2, 2); plot(100*volAnn(ok), rmseDaily(ok), '.'); box on; grid on;
 xlabel('volatilitet, annualiserad [%]'); ylabel('RMSE futures [bp av ln F]');
 title(sprintf('Korrelation = %.2f', rho));
 sgtitle('Dagligt leave-one-out-fel mot 20-dagars volatilitet i ln S');
-exportgraphics(fig, fullfile(par.resultsDir, 'fig15_err_vol.png'));
+exportgraphics(fig, fullfile(par.resultsDir, 'fig31_err_vol.png'));
 
 % Per år: medel-RMSE och medel-volatilitet (annualiserad), samt kvoten
 tab2 = table(years, 'VariableNames', {'ar'});
@@ -161,7 +161,7 @@ plot(data.dates, rmseDaily, 'Color', [0 0.45 0.74]);
 yline(thresh, '--', sprintf('1,5 x träningsmedian = %.1f bp', thresh));
 ylabel('RMSE futures [bp av ln F]');
 title(sprintf('Dagligt fel, perioder med förhöjt fel (>= %d handelsdagar i rad) markerade', minRun));
-exportgraphics(fig, fullfile(par.resultsDir, 'fig16_err_periods.png'));
+exportgraphics(fig, fullfile(par.resultsDir, 'fig32_err_periods.png'));
 
 % Platån jul-okt 2025 låg strax under tröskeln ovan och kom inte med som
 % egen period, men syns i rmseDaily. Samma analys (andel av kvadratfelet,
