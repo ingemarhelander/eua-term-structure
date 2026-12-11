@@ -1,7 +1,7 @@
 %% analyzeErrors.m - Undersöker leave-one-out-felet för futures (issue #14)
 % Leave-one-out-felet (runModel) är lägre på testperioden (2025-2026) än på
-% träningsperioden (2021-05 - 2024-12), 8,4 bp mot 14,7 bp. Skriptet
-% undersöker om det beror på marknadsoro under träningsperioden (2022-2023)
+% träningsperioden (2021-05 - 2024-12), 7,8 bp mot 14,5 bp (modellen efter #26).
+% Skriptet undersöker om det beror på marknadsoro under träningsperioden (2022-2023)
 % eller på fel i modellen/datan.
 %
 % Läser results/results.mat (från runModel) och data (via getData, som i
@@ -18,6 +18,8 @@
 %   5. Testperioden, övriga månader, löptid 3-5 år: detaljer per kontrakt
 %   6. Augustikontrakt: fel precis efter notering mot resten av livstiden
 %      (hypotes: nynoterade kontrakt är felprissatta de första veckorna)
+%   7. Känslighet för brytdatumet: träning/test vid olika årsskiften, lika
+%      långa halvor och expanderande fönster (samma err, ingen ny skattning)
 
 clearvars -except data; clc;
 root = fileparts(fileparts(mfilename('fullpath')));   % repots rot
@@ -253,6 +255,46 @@ tab6Month = table(string(monthNames(months))', nKontrakt, rmseFonster, rmseRest,
 fprintf('\nSammanfattning per förfallomånad (fönster 20 dagar), medel-RMSE över kontrakten\n');
 disp(tab6Month);
 
+%% 7. Känslighet för brytdatumet mellan träning och test
+% Använder err från runModel som den är: ingen ny skattning, vikter och
+% lambda är fasta som i config.m. Punkten visar alltså bara hur jämförelsen
+% träning/test beror på var datan delas, inte hur lambda och vikterna
+% påverkas av indelningen (de valdes på träningsperioden med tuneWeightsFut,
+% se #12). RMSE poolas över alla fel i perioden (som i runModel), vol =
+% medel av 20-dagars volatiliteten volAnn (punkt 2) över periodens dagar med
+% fel [%], kvot = RMSE [bp] / vol [%].
+hasDay = any(~isnan(err), 2);                          % K x 1, dagar med minst ett fel
+
+% a) Brytdatum vid varje årsskifte 2021-12-31 - 2025-12-31
+cuts = datetime(2021:2025, 12, 31)';
+trn = data.dates <= cuts';                             % K x nCut, träning t.o.m. brytdatum
+tab7a = [table(cuts, cuts == par.trainEnd, 'VariableNames', {'brytdatum', 'nuvarande'}), ...
+         splitStats(trn, ~trn, err, volAnn, {'tr', 'te'})];
+fprintf('\nKänslighet för brytdatumet: träning t.o.m. brytdatum, test därefter\n');
+fprintf('(n = antal fel, RMSE i ln F [bp], vol = medel 20-dagars vol. ann. [%%], kvot = RMSE/vol)\n');
+disp(tab7a);
+
+% b) Lika långa perioder: dagarna med fel delas på mitten (samma antal
+% handelsdagar, vid udda antal får andra halvan en dag mer)
+kDays = find(hasDay);
+half = floor(numel(kDays) / 2);
+h1 = false(K, 1); h1(kDays(1:half)) = true;
+h2 = hasDay & ~h1;
+tab7b = [table(data.dates(kDays(1)), data.dates(kDays(half)), data.dates(kDays(half+1)), data.dates(kDays(end)), ...
+               'VariableNames', {'h1_start', 'h1_slut', 'h2_start', 'h2_slut'}), ...
+         splitStats(h1, h2, err, volAnn, {'h1', 'h2'})];
+fprintf('\nLika långa perioder (%d + %d handelsdagar med fel)\n', nnz(h1), nnz(h2));
+disp(tab7b);
+
+% c) Expanderande fönster: allt före år Y mot år Y
+Y = (2022:2026)';
+fore = data.dates < datetime(Y', 1, 1);                % K x nY, alla dagar före år Y
+inY = yr == Y';                                        % K x nY, dagarna i år Y
+tab7c = [table(Y, 'VariableNames', {'Y'}), splitStats(fore, inY, err, volAnn, {'fore', 'ar'})];
+fprintf('\nExpanderande fönster: allt före år Y (fore) mot år Y (ar); sista dag i datan %s\n', ...
+        string(data.dates(end), 'yyyy-MM-dd'));
+disp(tab7c);
+
 function tab = contractBreakdown(mask, data, err)
 % CONTRACTBREAKDOWN Per kontrakt (kolumn i err som förekommer i mask):
 % antal fel, RMSE, medelfel samt första och sista datum med fel.
@@ -273,4 +315,28 @@ for i = 1:n
 end
 tab = table(data.fut.ric(cols)', nObs, rmse, bias, firstDate, lastDate, ...
   'VariableNames', {'kontrakt', 'n', 'RMSE_bp', 'medelfel_bp', 'forsta_fel', 'sista_fel'});
+end
+
+function tab = splitStats(maskA, maskB, err, volAnn, pre)
+% SPLITSTATS För varje kolumn i maskA/maskB (K x nR logical, dagar): antal
+% fel, RMSE [bp], medelvolatilitet [%] och kvoten RMSE/vol för period A och
+% B. Kolumnnamnen börjar med pre{1}_ respektive pre{2}_.
+nR = size(maskA, 2);
+S = nan(nR, 8);
+for i = 1:nR
+  S(i, 1:4) = periodStats(maskA(:, i), err, volAnn);
+  S(i, 5:8) = periodStats(maskB(:, i), err, volAnn);
+end
+names = {'n', 'RMSE_bp', 'vol_pct', 'kvot'};
+tab = array2table(S, 'VariableNames', [strcat(pre{1}, '_', names), strcat(pre{2}, '_', names)]);
+end
+
+function s = periodStats(m, err, volAnn)
+% PERIODSTATS [antal fel, RMSE i ln F [bp], medel-vol [%], RMSE/vol] för
+% dagarna i m (K x 1). Volatiliteten tas över dagarna i m som har minst ett fel.
+e = err(m, :);
+e = e(~isnan(e));
+rmse = 1e4*sqrt(mean(e.^2));
+vol = 100*mean(volAnn(m & any(~isnan(err), 2) & ~isnan(volAnn)));
+s = [numel(e), rmse, vol, rmse/vol];
 end
