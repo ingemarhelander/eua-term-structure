@@ -118,3 +118,46 @@ e = looFuturesDisc(d.day, d.R, d.par);
 verifyTrue(tc, isnan(e(1)) && isnan(e(end)));
 verifyLessThan(tc, max(abs(e(2:end-1))), 1e-7);
 end
+
+function testConvYieldWeights(tc)
+% Vikter på futuresfelen som i splinen: lika vikter = utan vikter, och
+% samma vikter (fut.w eller par.futWeights) ger samma lösning. Ett kontrakt
+% med större vikt får mindre fel.
+d = syntheticFutures();
+par = d.par; par.lambdaQDisc = 1e3; par.lambdaSDisc = 1e6;
+fut = d.day.fut;
+fut.F = fut.F .* exp(1e-3 * [1; -1; 2; -2; 1; -1; 2; -1]);   % brus i priserna
+fut.isDec = logical([0 1 0 0 1 0 1 1]');
+[c0, z0] = fitConvYieldDisc(fut, d.day.S, d.R, par);
+f1 = fut; f1.w = ones(8, 1);
+[c1, z1] = fitConvYieldDisc(f1, d.day.S, d.R, par);
+verifyEqual(tc, c1.f, c0.f, 'AbsTol', 1e-12);
+verifyEqual(tc, z1, z0, 'AbsTol', 1e-12);
+p2 = par; p2.futWeights = @(f) f.T(:) .* (f.isDec(:) + 0.5*~f.isDec(:));
+[c2, z2] = fitConvYieldDisc(fut, d.day.S, d.R, p2);
+f3 = fut; f3.w = futWeights(fut, p2);
+[c3, z3] = fitConvYieldDisc(f3, d.day.S, d.R, par);
+verifyEqual(tc, c3.f, c2.f, 'AbsTol', 1e-12);
+verifyEqual(tc, z3, z2, 'AbsTol', 1e-12);
+f4 = fut; f4.w = ones(8, 1); f4.w(3) = 100;
+[~, z4] = fitConvYieldDisc(f4, d.day.S, d.R, par);
+verifyLessThan(tc, abs(z4(3)), abs(z1(3)));
+end
+
+function testFuturesLeaveOneOutWeights(tc)
+% Med vikter ska looFuturesDisc ge samma fel som en manuell
+% leave-one-out med dagens vikter behållna för de kvarvarande kontrakten
+d = syntheticFutures();
+par = d.par; par.lambdaQDisc = 1e3; par.lambdaSDisc = 1e6;
+par.futWeights = @(f) f.T(:) .* (f.isDec(:) + 0.5*~f.isDec(:));
+day = d.day;
+day.fut.F = day.fut.F .* exp(1e-3 * [1; -1; 2; -2; 1; -1; 2; -1]);
+day.fut.isDec = logical([0 1 0 0 1 0 1 1]');
+e = looFuturesDisc(day, d.R, par);
+w = futWeights(day.fut, par);
+j = 4; keep = [1:j-1, j+1:8];
+fut = struct('F', day.fut.F(keep), 'T', day.fut.T(keep), 'w', w(keep));
+[curve, ~, zS] = fitConvYieldDisc(fut, day.S, d.R(keep), par);
+eJ = log(day.fut.F(j)) - (log(day.S) + zS + d.R(j) - discIntegral(curve, day.fut.T(j)));
+verifyEqual(tc, e(j), eJ, 'AbsTol', 1e-12);
+end
