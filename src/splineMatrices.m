@@ -15,7 +15,7 @@ function sp = splineMatrices(knots, gFun)
 %   sp.n      antal intervall
 %   sp.Delta  n x 1 intervallängder
 %   sp.H      4n x 4n krökningsmatris, h(xi) = xi'*H*xi            (ekv 13)
-%   sp.Aeq    3(n-1) x 4n kontinuitet i f, f', f'', Aeq*xi = 0    (ekv 12)
+%   sp.Aeq    kontinuitet i f, f', f'' samt f'(sista knuten) = 0
 
 knots = knots(:);
 n = numel(knots) - 1;
@@ -47,6 +47,11 @@ for k = 1:n
     Aeq(r+2, [i+2:i+3, i+6])  = [1 3*D(k) -1];              % f''/2
   end
 end
+
+% Sätt derivatan till noll vid den sista knuten.
+Aend = zeros(1, 4*n);
+Aend(4*n-2:4*n) = [1, 2*D(end), 3*D(end)^2];
+Aeq = [Aeq; Aend];
 
 sp = struct('knots', knots, 'n', n, 'Delta', D, 'H', H, 'Aeq', Aeq);
 end
