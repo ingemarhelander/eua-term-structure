@@ -10,7 +10,8 @@
 %
 % Välj dagar och metod med variablerna period och only före körningen (som
 % method i plotResults), båda gäller bara en körning:
-%   runLooOis                     båda metoderna, alla dagar (ca 45 min per metod med 14 kärnor)
+%   runLooOis                     båda metoderna, alla dagar (ca 5-10 min per metod med 14
+%                                 kärnor och AMPL på lokal disk; mångdubbelt längre från nätverksdisk)
 %   period = 'test'; runLooOis    bara testperioden (ca 1/3 av tiden)
 %   only = 'spline'; runLooOis    bara splinen (eller only = 'disc')
 % Rader för andra dagar behålls, så test och träning kan köras var för sig.
