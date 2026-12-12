@@ -32,6 +32,12 @@ Open tasks are tracked as GitHub issues.
 3. Run `scripts/runModel.m` (about 6 min), then `plotting/plotResults.m`.
    Scripts can be run from any folder.
 4. Tests: `runtests('tests')` (AMPL tests are skipped if AMPL is not set up).
+5. Results for the report: run `runModel`, `runBootstrap`, `runDisc` and
+   `runLooOis` (OIS leave-one-out, in parallel), then `scripts/runReport.m`.
+   It writes every table to `results/rapport/resultat.md` (and `csv/`) and
+   saves the console output of the evaluation scripts in
+   `results/rapport/logg/`. No penalty weights are re-tuned: the λ values in
+   `config.m` are used.
 
 All settings for a run (files, period, penalty weights, λ grids) are in
 `config/config.m`. To try a variant, change it there or override a field in
@@ -41,7 +47,7 @@ the script after `par = config()`. Delete `data/eua.mat` after new data.
 | Folder | Contents |
 |---|---|
 | `config/` | `config.m`: all settings |
-| `scripts/` | `setup.m`: choose AMPL folder once; `runModel.m`: both steps and leave-one-out for every day; `tuneLambda.m`: choose λ₁, λ₂, λ_S (about 45 min); `runBootstrap.m`: reference method bootstrap, both steps and leave-one-out (about 1 min, no AMPL); `runDisc.m`: reference method discretized curve (Blomvall 2017), both steps and leave-one-out (about 10 min); `tuneLambdaDisc.m`: choose λ for the discretized method (about 2 h); `runDM.m`: Diebold-Mariano test, spline vs each reference method, per maturity/tenor band (saves `results/dm.mat` for `plotDM`); `robustDM.m`: robustness of the Diebold-Mariano evaluation for futures (Newey-West lags 5/10/20/40, improvement compared with half the bid-ask spread, influential days, half-years; saves `results/robustDM.mat` and `fig34_dm_spread.png`, bid/ask cached in `data/eua_bidask.mat`) |
+| `scripts/` | `setup.m`: choose AMPL folder once; `runModel.m`: both steps and leave-one-out for every day; `tuneLambda.m`: choose λ₁, λ₂, λ_S (about 45 min); `runBootstrap.m`: reference method bootstrap, both steps and leave-one-out (about 1 min, no AMPL); `runDisc.m`: reference method discretized curve (Blomvall 2017), both steps and leave-one-out (about 10 min); `tuneLambdaDisc.m`: choose λ for the discretized method (about 2 h); `runDM.m`: Diebold-Mariano test, spline vs each reference method, per maturity/tenor band (saves `results/dm.mat` for `plotDM`); `robustDM.m`: robustness of the Diebold-Mariano evaluation for futures (Newey-West lags 5/10/20/40, improvement compared with half the bid-ask spread, influential days, half-years; saves `results/robustDM.mat` and `fig34_dm_spread.png`, bid/ask cached in `data/eua_bidask.mat`); `runLooOis.m`: OIS leave-one-out for the spline and the discretized curve in parallel over the days, stored as `errOis` in `results.mat`/`results_disc.mat` (about 45 min per method with 14 cores; `period = 'test'` or `only = 'spline'`/`'disc'` before running it); `exportResults.m`: every result as tables (data, chosen penalty weights from the tune files, in-sample fit, leave-one-out per maturity/year/month, Diebold-Mariano for all pairs, convenience yield statistics, curve shape and stability, example days) in `results/rapport/resultat.md` and `csv/` (about 1 min, no new estimation); `runReport.m`: `exportResults` and all evaluation and plotting scripts, with their console output saved in `results/rapport/logg/` |
 | `plotting/` | `plotResults.m`: figures from the last run, PNG in `results/`, for the spline by default or for a reference method with `method = 'boot'` or `method = 'disc'` before running it (file names end in `_boot`/`_disc`); `plotMethods.m`: spline vs reference methods (curves for the example days, leave-one-out error on the test period per maturity for futures and per tenor for OIS; the OIS figure needs `par.looOis = true` in `runModel` and `runDisc`); `plotDM.m`: Diebold-Mariano, cumulative loss difference over the test period, alpha per maturity band and the spline's advantage in price ticks per band |
 | `src/` | Functions, see below |
 | `tests/` | Unit tests |
@@ -62,6 +68,9 @@ flowchart LR
   res & resBoot & resDisc --> plotMethods
   res & resBoot & resDisc --> runDM --> dm[(results/dm.mat)] --> plotDM
   res & resBoot & resDisc --> robustDM --> robust[(results/robustDM.mat)]
+  res & resDisc --> runLooOis -- errOis --> res & resDisc
+  res & resBoot & resDisc --> exportResults --> rapport[(results/rapport/resultat.md)]
+  runReport --> exportResults & runDM & robustDM & plotMethods & plotResults
 ```
 
 | Function (`src/`) | Purpose |
