@@ -42,5 +42,19 @@ function testWeight(tc)
 % Konstant vikt 2 ska ge dubbla krökningsmatrisen
 sp = tc.TestData.sp;
 sp2 = splineMatrices(sp.knots, @(tau) 2*ones(size(tau)));
-verifyEqual(tc, sp2.H, 2*sp.H);
+verifyEqual(tc, sp2.H, 2*sp.H, 'AbsTol', 1e-12);
+end
+
+function testWeightVaries(tc)
+% LSExp-vikten varierar inom intervallen: xi'*H*xi = int g f''^2
+xi = tc.TestData.xi;
+g = @(tau) 4.^min(tau - 2, 0);
+sp = splineMatrices(tc.TestData.sp.knots, g);
+h = 1e-4;
+f2 = @(s) (splineEval(sp, xi, s+h) - 2*splineEval(sp, xi, s) + splineEval(sp, xi, s-h)) / h^2;
+num = 0;
+for k = 1:sp.n
+  num = num + integral(@(s) g(s) .* f2(s')'.^2, sp.knots(k) + 2*h, sp.knots(k+1) - 2*h);
+end
+verifyEqual(tc, xi' * sp.H * xi, num, 'RelTol', 1e-3);
 end

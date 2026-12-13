@@ -137,3 +137,27 @@ dm = dieboldMariano(d);
 verifyLessThan(tc, dm.dBar, 0);
 verifyLessThan(tc, dm.p, 0.01);
 end
+
+function testExplicitLag(tc)
+% Valfritt antal lags L. Samma d som i testFormulaByHand (n = 6, där
+% regeln ger L = 2): med L = 2 ska resultatet bli detsamma som med
+% regeln, med L = 1 är sigma2 = gamma_0 + 2*(1/2)*gamma_1, med L = 0
+% (ingen autokorrelation) är sigma2 = gamma_0, och L större än n - 1
+% begränsas till n - 1.
+d = [1; 3; 2; 5; 4; 6];
+dmRule = dieboldMariano(d);
+dm2 = dieboldMariano(d, 2);
+verifyEqual(tc, dm2.lag, 2);
+verifyEqual(tc, dm2.se, dmRule.se, 'AbsTol', 1e-15);
+verifyEqual(tc, dieboldMariano(d, []).lag, dmRule.lag);
+
+dm1 = dieboldMariano(d, 1);
+verifyEqual(tc, dm1.lag, 1);
+verifyEqual(tc, dm1.se, sqrt((35/12 + 7/24)/6), 'AbsTol', 1e-12);
+
+dm0 = dieboldMariano(d, 0);
+verifyEqual(tc, dm0.lag, 0);
+verifyEqual(tc, dm0.se, sqrt((35/12)/6), 'AbsTol', 1e-12);
+
+verifyEqual(tc, dieboldMariano(d, 40).lag, 5);
+end

@@ -2,7 +2,7 @@
 % Kan köras från vilken mapp som helst. Använder var par.looStep:e dag i träningsperioden.
 %   Steg 1: lambda_1 (lambdaR) som ger minst RMSE för OIS-felen (ekv 20)
 %   Steg 2: lambda_2 (lambdaQ) och spotvikten lambdaS, givet lambda_1, som
-%           ger minst RMSE för futuresfelen i yield-enheter, e/T (ekv 21)
+%           ger minst RMSE för futuresfelen i ln F (ekv 23), dvs. prisfelet
 % Varje dag skattas från platt startkurva, eftersom dagarna inte ligger i följd.
 % För in de valda värdena i config/config.m. Ligger optimum på kanten
 % av rutnätet: utvidga rutnätet (par.gridR, gridQ, gridS) och kör igen.
@@ -51,7 +51,7 @@ for i = 1:numel(par.gridQ)
     e = [];
     for n = 1:numel(days)
       [day, Rfut] = dayData{n}{:};
-      e = [e; looFutures(day, Rfut, p) ./ day.fut.T]; %#ok<AGROW>
+      e = [e; looFutures(day, Rfut, p)]; %#ok<AGROW>
     end
     rmseQ(i, j) = sqrt(mean(e.^2, 'omitnan'));
   end
@@ -63,7 +63,7 @@ lambdaS = par.gridS(iS);
 
 %% Resultat
 fprintf('\nValda värden:\n  lambdaR = %.0e   (RMSE OIS %.2f bp)\n', lambdaR, 1e4*rmseR(iR));
-fprintf('  lambdaQ = %.0e, lambdaS = %.0e   (RMSE futures %.2f bp yield)\n', ...
+fprintf('  lambdaQ = %.0e, lambdaS = %.0e   (RMSE futures %.2f bp ln F)\n', ...
         lambdaQ, lambdaS, 1e4*rmseQ(iQ, iS));
 if any([iR == 1, iR == numel(par.gridR), iQ == 1, iQ == numel(par.gridQ), ...
         iS == 1, iS == numel(par.gridS)])
@@ -78,5 +78,5 @@ semilogx(par.gridR, 1e4*rmseR, 'o-'); grid on;
 xlabel('\lambda_1'); ylabel('RMSE [bp]'); title('Steg 1: leave-one-out OIS');
 subplot(1, 2, 2);
 semilogx(par.gridQ, 1e4*rmseQ(:, iS), 'o-'); grid on;
-xlabel('\lambda_2'); ylabel('RMSE [bp yield]');
+xlabel('\lambda_2'); ylabel('RMSE [bp ln F]');
 title(sprintf('Steg 2: leave-one-out futures (\\lambda_S = %.0e)', lambdaS));
