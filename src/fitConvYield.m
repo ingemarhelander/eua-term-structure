@@ -1,4 +1,4 @@
-function [curve, z, zS] = fitConvYield(fut, S, Rfut, par)
+function [curve, z, zS] = fitConvYield(fut, S, Rfut, par, knots)
 % FITCONVYIELD Steg 2: convenience yield-kurvan f_q ur futures (rapport 4.4).
 %
 % Implicit yield (ekv 18):  qbar_j = R(T_j)/T_j - ln(F_j/S)/T_j
@@ -8,13 +8,15 @@ function [curve, z, zS] = fitConvYield(fut, S, Rfut, par)
 %        (1/T_j) * L(T_j)*xi = qbar_j - z_j + zS/T_j,  j = 1..nq
 % zS = proportionellt fel i spotpriset (sant spotpris = S*exp(zS)).
 % Konvext QP med bara likhetsvillkor -> lös KKT-systemet med "\".
-% Knutar i 0 och i futures förfall. Kräver minst två kontrakt.
+% Knutar i 0 och i futures förfall om inget annat anges (se convYieldKnots).
+% Kräver minst två kontrakt.
 %
 % Indata:
-%   fut   struct med F (nq x 1) och T (nq x 1, stigande)
-%   S     spotpris
-%   Rfut  nq x 1, R(T_j) från steg 1
-%   par   använder lambdaQ, lambdaS, gQ
+%   fut    struct med F (nq x 1) och T (nq x 1, stigande)
+%   S      spotpris
+%   Rfut   nq x 1, R(T_j) från steg 1
+%   par    använder lambdaQ, lambdaS, gQ
+%   knots  (valfri) knutar, stigande, knots(1) = 0. Standard [0; T]
 % Utdata:
 %   curve  struct med fälten sp, xi
 %   z      nq x 1 fel i yield-enheter
@@ -22,7 +24,8 @@ function [curve, z, zS] = fitConvYield(fut, S, Rfut, par)
 
 T = fut.T(:);
 nq = numel(T);
-sp = splineMatrices([0; T], par.gQ);
+if nargin < 5, knots = [0; T]; end
+sp = splineMatrices(knots, par.gQ);
 nX = 4*sp.n;
 nC = size(sp.Aeq, 1);
 qbar = Rfut(:)./T - log(fut.F(:)/S)./T;                      % ekv 18

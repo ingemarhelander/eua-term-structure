@@ -44,3 +44,21 @@ e = looFutures(d.day, d.R, d.par);
 verifyTrue(tc, isnan(e(1)) && isnan(e(end)));
 verifyLessThan(tc, max(abs(e(2:end-1))), 1e-7);
 end
+
+function testOisKnots(tc)
+% Med knutar från OIS (inte vid futures förfall) ska den räta linjen
+% fortfarande återskapas, och leave-one-out ska behålla samma knutar.
+% Sista OIS (3 år) ligger före sista futures (4 år) -> knut läggs till i 4.
+d = tc.TestData;
+day = d.day;
+day.ois = struct('T', [0.02; 0.5; 1; 2; 3]);
+par = d.par; par.knotsQ = 'ois';
+knots = convYieldKnots(day, par);
+verifyEqual(tc, knots, [0; 0.02; 0.5; 1; 2; 3; 4]);
+[curve, ~, zS] = fitConvYield(day.fut, day.S, d.R, par, knots);
+tau = linspace(0, 4, 50)';
+verifyEqual(tc, splineEval(curve.sp, curve.xi, tau), 0.01 + 0.002*tau, 'AbsTol', 1e-7);
+verifyEqual(tc, zS, d.zS, 'AbsTol', 1e-7);
+e = looFutures(day, d.R, par);
+verifyLessThan(tc, max(abs(e(2:end-1))), 1e-7);
+end

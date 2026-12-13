@@ -50,7 +50,7 @@ for k = 1:K
   end
 
   % Steg 2: convenience yield skattad på alla kontrakt
-  [curveQ{k}, ~, zS(k)] = fitConvYield(day.fut, day.S, Rfut, par);
+  [curveQ{k}, ~, zS(k)] = fitConvYield(day.fut, day.S, Rfut, par, convYieldKnots(day, par));
 
   % Leave-one-out-prissättningsfel
   err(k, day.fut.idx) = looFutures(day, Rfut, par);
@@ -59,6 +59,9 @@ for k = 1:K
 end
 
 save(fullfile(par.resultsDir, 'results.mat'), 'par', 'curveR', 'zR', 'curveQ', 'zS', 'err', 'errOis');
+% Kopia per knutval, så att båda varianterna kan jämföras i efterhand
+copyfile(fullfile(par.resultsDir, 'results.mat'), ...
+         fullfile(par.resultsDir, ['results_knots_' par.knotsQ '.mat']));
 
 %% Sammanfattning
 if hasOis

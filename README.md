@@ -33,6 +33,8 @@ Open tasks are tracked as GitHub issues.
 All settings for a run (files, period, penalty weights, λ grids) are in
 `config/config.m`. To try a variant, change it there or override a field in
 the script after `par = config()`. Delete `data/eua.mat` after new data.
+`runModel` also saves a copy `results/results_knots_<knotsQ>.mat`, so runs
+with different knot choices can be compared.
 
 ## Folders
 | Folder | Contents |
@@ -66,7 +68,7 @@ flowchart LR
 | `selectDay`, `oisSchedule` | Instruments for one day, cleaning, OIS payment schedules (TARGET2) |
 | `splineMatrices`, `splineIntegral`, `splineEval` | Spline: curvature `H`, continuity, `ξ → ∫₀ᵀ f`, evaluation |
 | `fitRateCurve` + `rateSpline.mod`, `amplInit` | Step 1 in AMPL + IPOPT (run as a program) |
-| `fitConvYield` | Step 2 (KKT system) |
+| `fitConvYield`, `convYieldKnots` | Step 2 (KKT system); knots for `f_q` chosen by `par.knotsQ`: one per futures contract (`'futures'`) or the same as `f_r` (`'ois'`) |
 | `looFutures`, `looOis` | Leave-one-out pricing errors |
 | `bootRateCurve`, `bootConvYield`, `bootIntegral`, `bootEval` | Reference method: bootstrap with linear interpolation of `R` and `Q` (raw interpolation, Hagan & West), piecewise constant `f_r` and `f_q` |
 | `looFuturesBoot`, `looOisBoot` | Leave-one-out pricing errors for the bootstrap |

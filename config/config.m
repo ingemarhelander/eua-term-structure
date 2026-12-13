@@ -38,6 +38,7 @@ par.lambdaSDisc = 1e4;     % vald med tuneLambdaDisc
 par.lambdaQ    = 1e3;      % lambda_2, vald med tuneLambda (RMSE futures 9,8 bp yield)
 par.lambdaS    = 1e4;      % vikt på spotfelet z_S, vald med tuneLambda (påverkar knappt)
 par.gQ         = [];       % vikt på f''^2
+par.knotsQ     = 'futures';  % knutar för f_q: 'futures' (en per kontrakt) eller 'ois' (samma som f_r)
 
 % Utvärdering: Diebold-Mariano (runDM, rapport ekv 24)
 par.dmBands    = [0 0.5 1 2 3 5 8];    % löptidsband [år], samma som fig10 (futures) och fig13 (OIS) i plotMethods
