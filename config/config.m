@@ -52,6 +52,7 @@ par.futWeights = @(fut) fut.T(:) .* (fut.isDec(:) + 0.5*~fut.isDec(:));
 par.lambdaQ    = 10^2.5;   % lambda_2, vald med tuneDecember för vikterna ovan (kriterium ln F)
 par.lambdaS    = 1e6;      % vikt på spotfelet z_S: platt för lambdaS >= 1e5 (tuneDecember)
 par.gQ         = [];       % vikt på f''^2: konstant, viktad krökning bara i steg 1 (gR)
+par.knotsQ     = 'futures';  % knutar för f_q: 'futures' (en per kontrakt) eller 'ois' (samma som f_r)
 
 % Utvärdering: Diebold-Mariano (runDM, rapport ekv 24)
 par.dmBands    = [0 0.5 1 2 3 5 8];    % löptidsband [år], samma som fig10 (futures) och fig13 (OIS) i plotMethods
